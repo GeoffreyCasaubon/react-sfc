@@ -27,6 +27,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:core && pnpm build:vite-plugin
       - run: pnpm --filter @g-casau/rsfc-website build
+        env:
+          VITE_PUBLIC_POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
+          VITE_PUBLIC_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: website/dist
