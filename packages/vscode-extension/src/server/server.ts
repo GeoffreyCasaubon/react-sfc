@@ -12,8 +12,10 @@ import {
 import type { LanguageServicePlugin } from '@volar/language-service';
 import type { DocumentSymbol, FoldingRange } from 'vscode-languageserver-protocol';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
+import type * as tsSdk from 'typescript';
 import { parse, type RsfcDescriptor, type SourceLocation } from '@g-casau/rsfc-core';
 import { rsfcLanguagePlugin } from '../rsfc-language-plugin';
+import { findCssModuleHover } from './css-module-hover';
 import { create as createVolarTypeScriptPlugin } from 'volar-service-typescript';
 
 // ---------------------------------------------------------------------------
@@ -147,7 +149,7 @@ function getCompletions(doc: TextDocument, offset: number) {
   return [];
 }
 
-function createRsfcServicePlugin(): LanguageServicePlugin {
+function createRsfcServicePlugin(ts: typeof tsSdk | undefined): LanguageServicePlugin {
   return {
     name: 'rsfc',
     capabilities: {
@@ -171,8 +173,17 @@ function createRsfcServicePlugin(): LanguageServicePlugin {
           const descriptor = safeParse(doc.getText(), doc.uri);
           if (!descriptor) return null;
           const offset = doc.offsetAt(position);
+          const cssHover = ts && findCssModuleHover(ts, descriptor, offset);
+          if (cssHover) {
+            // The authored rule can itself contain backticks in comments/values.
+            const fence = '`'.repeat(Math.max(3, ...Array.from(cssHover.rule.matchAll(/`+/g), match => match[0].length + 1)));
+            return {
+              range: { start: doc.positionAt(cssHover.start), end: doc.positionAt(cssHover.end) },
+              contents: { kind: MarkupKind.Markdown, value: `${fence}css\n${cssHover.rule}\n${fence}` },
+            };
+          }
           const found = findBlockAtOffset(descriptor, offset);
-          if (!found) return null;
+          if (!found || found.name === 'template') return null;
           const { name, block } = found;
           const lang = block.lang ?? defaultLang(name);
           const attrsStr = formatAttrs(block.attrs);
@@ -263,7 +274,7 @@ connection.onInitialize(params => {
   const tsdk = (params.initializationOptions as { typescript?: { tsdk?: string } })?.typescript?.tsdk ?? '';
   const { typescript: ts, diagnosticMessages } = loadTsdkByPath(tsdk, params.locale);
 
-  const rsfcPlugin = createRsfcServicePlugin();
+  const rsfcPlugin = createRsfcServicePlugin(ts);
   const tsPlugins = ts ? createVolarTypeScriptPlugin(ts) : [];
   const project = createTypeScriptProject(ts, diagnosticMessages, ({ projectHost }) => {
     const originalGetSettings = projectHost.getCompilationSettings.bind(projectHost);

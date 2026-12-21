@@ -617,6 +617,22 @@ describe("CSS modules — <style module>", () => {
     expect(cssModVm?.moduleVar).toBe("theme");
   });
 
+  it("keeps exact CSS Module keys, adds runtime camelCase aliases, and resolves collisions", () => {
+    const source = '<style module>.my-card {} .foo-bar {} .fooBar {} .__proto__ {}</style>';
+    const { virtualModules } = parseAndGenerate(source, "/a.rsfc");
+    const css = virtualModules[0]!.code;
+    const js = virtualModules[1]!.code;
+    // CLI and Webpack use the same serializer when they inline the map.
+    const classes = new Function(js.replace("export default ", "return "))() as Record<string, string>;
+    expect(classes.myCard).toBe(classes["my-card"]);
+    expect(classes.fooBar).not.toBe(classes["foo-bar"]);
+    expect(css).toContain("." + classes.fooBar);
+    expect(css).toContain("." + classes["foo-bar"]);
+    expect(css).not.toContain(".myCard");
+    expect(Object.prototype.hasOwnProperty.call(classes, "__proto__")).toBe(true);
+    expect(css).toContain("." + classes["__proto__"]);
+  });
+
   it("two module blocks in the same file get different hashes", () => {
     const { virtualModules } = parseAndGenerate(
       '<style module>.foo{}</style><style module="other">.foo{}</style>',

@@ -1,5 +1,5 @@
 import type { LoaderContext } from "webpack";
-import { parse, generate, compileCss, buildStyleIIFE } from "@g-casau/rsfc-core";
+import { parse, generate, compileCss, buildStyleIIFE, cssModuleClassMapExpression } from "@g-casau/rsfc-core";
 import type { VirtualModule } from "@g-casau/rsfc-core";
 
 export interface RsfcLoaderOptions {
@@ -81,7 +81,7 @@ async function injectStyles(code: string, virtualModules: VirtualModule[]): Prom
       const importStatement = `import ${vm.moduleVar} from "${vm.id}";`;
       result = result.replace(
         importStatement,
-        () => `const ${vm.moduleVar} = ${JSON.stringify(vm.classMap ?? {})};`,
+        () => `const ${vm.moduleVar} = ${cssModuleClassMapExpression(vm.classMap ?? {})};`,
       );
     } else {
       // Regular style VM: compile (if needed) and inject via IIFE.

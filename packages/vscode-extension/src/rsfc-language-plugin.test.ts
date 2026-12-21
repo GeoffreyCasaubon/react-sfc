@@ -1,3 +1,4 @@
+import ts from 'typescript';
 import { describe, it, expect } from 'vitest';
 import { rsfcLanguagePlugin } from './rsfc-language-plugin';
 import { URI } from 'vscode-uri';
@@ -256,5 +257,59 @@ describe('typescript integration', () => {
     const root = createCode(RSFC_NO_SCRIPT);
     const service = rsfcLanguagePlugin.typescript!.getServiceScript(root);
     expect(service).toBeUndefined();
+  });
+});
+
+
+describe('CSS Module IntelliSense', () => {
+  const file = '/component.tsx';
+
+  function completionAt(fixture: string, updated = false) {
+    const marker = fixture.indexOf('/*cursor*/');
+    const content = fixture.replace('/*cursor*/', '');
+    const root = updated
+      ? rsfcLanguagePlugin.updateVirtualCode!(URI_RSFC, createCode('<template><p/></template><style module>.old-card{}</style>'), makeSnapshot(content), mockCtx)!
+      : createCode(content);
+    const code = root.embeddedCodes![0]!;
+    const mapping = code.mappings.find(entry =>
+      marker >= entry.sourceOffsets[0]! && marker < entry.sourceOffsets[0]! + entry.lengths[0]!)!;
+    const offset = mapping.generatedOffsets[0]! + marker - mapping.sourceOffsets[0]!;
+    const service = ts.createLanguageService({
+      getCompilationSettings: () => ({ jsx: ts.JsxEmit.Preserve, noLib: true }),
+      getScriptFileNames: () => [file],
+      getScriptVersion: () => '0',
+      getScriptSnapshot: f => f === file ? code.snapshot : undefined,
+      getCurrentDirectory: () => '/',
+      getDefaultLibFileName: () => '',
+      fileExists: f => f === file,
+      readFile: f => f === file ? code.snapshot.getText(0, code.snapshot.getLength()) : undefined,
+    });
+    try {
+      return service.getCompletionsAtPosition(file, offset, { includeCompletionsWithInsertText: true })?.entries ?? [];
+    } finally {
+      service.dispose();
+    }
+  }
+
+  it('offers authored and aliased keys, with bracket insertion for dashed keys', () => {
+    const entries = completionAt('<template><p className={styles./*cursor*/}/></template>' +
+      '<style module>.plain {} .my-card {} .btn-primary { background: url("./logo.svg"); }</style>');
+    expect(entries.map(entry => entry.name)).toEqual(expect.arrayContaining(['plain', 'myCard', 'btnPrimary', 'my-card']));
+    expect(entries.find(entry => entry.name === 'my-card')?.insertText).toBe('["my-card"]');
+    expect(entries.map(entry => entry.name)).not.toContain('svg');
+  });
+
+  it('uses the same named and numbered bindings as the runtime', () => {
+    const source = '<template><p className={styles_2./*cursor*/}/></template>' +
+      '<style module>.one{}</style><style module="theme">.two{}</style><style module>.three{}</style>';
+    expect(completionAt(source).map(entry => entry.name)).toEqual(['three']);
+    expect(completionAt(source.replace('styles_2.', 'theme.')).map(entry => entry.name)).toEqual(['two']);
+  });
+
+  it('updates the generated types and completions when classes change', () => {
+    const source = '<template><p className={styles./*cursor*/}/></template><style module>.new-card{}</style>';
+    const names = completionAt(source, true).map(entry => entry.name);
+    expect(names).toContain('newCard');
+    expect(names).not.toContain('oldCard');
   });
 });

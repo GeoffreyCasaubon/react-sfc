@@ -1,7 +1,7 @@
 import type { CodeMapping, LanguagePlugin, VirtualCode } from '@volar/language-core';
 import type * as ts from 'typescript';
 import { URI } from 'vscode-uri';
-import { parse, type StyleBlock } from '@g-casau/rsfc-core';
+import { getCssModules, parse } from '@g-casau/rsfc-core';
 
 // Wrapper injected around the <template> block to make it valid TSX.
 // These must be kept in sync with TEMPLATE_SUFFIX below.
@@ -74,12 +74,12 @@ function buildVirtualCode(snapshot: ts.IScriptSnapshot): VirtualCode {
     });
   }
 
-  // Inject CSS module bindings for <style module> blocks (synthetic — no source mapping)
-  for (const style of descriptor.styles) {
-    const mod = (style as StyleBlock).attrs['module'];
-    if (mod === undefined) continue;
-    const varName = mod === true ? 'styles' : String(mod);
-    generated += `declare const ${varName}: Record<string, string>;\n`;
+  // Finite keys let TypeScript offer the actual runtime properties (and their
+  // dot-access aliases), instead of accepting arbitrary properties.
+  const cssModules = getCssModules(descriptor);
+  for (const { binding, classMap } of cssModules) {
+    const properties = Object.keys(classMap).map(key => `readonly ${JSON.stringify(key)}: string;`);
+    generated += `declare const ${binding}: { ${properties.join(' ')} };\n`;
   }
 
   // <template> — JSX, wrapped so it's valid TSX syntax
@@ -109,7 +109,14 @@ function buildVirtualCode(snapshot: ts.IScriptSnapshot): VirtualCode {
     id: 'root',
     languageId: 'rsfc',
     snapshot,
-    mappings: [],
+    // Volar calls our source-level hover provider only on mapped positions.
+    // Keep the TSX service's existing mappings for completion and diagnostics.
+    mappings: descriptor.template && cssModules.length > 0 ? [{
+      sourceOffsets: [descriptor.template.loc.start.offset],
+      generatedOffsets: [descriptor.template.loc.start.offset],
+      lengths: [descriptor.template.content.length],
+      data: { semantic: { shouldHighlight: () => false } },
+    }] : [],
     embeddedCodes,
   };
 }

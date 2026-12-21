@@ -34,6 +34,12 @@ The extension ships a dedicated language server that provides:
 - **Hover Documentation** — hover over any block to see its kind, language, and declared attributes
 - **Smart Completion** — type `<` at the start of a line to get block tag completions with auto-closing tags; inside an opening tag, attributes like `scoped`, `module`, and `lang="scss"` are suggested
 
+### CSS Modules
+
+Typing `styles.` in a `<template>` suggests classes from `<style module>`. For `.my-card`, both `styles.myCard` and `styles["my-card"]` work. An exact authored name takes precedence if a generated alias collides.
+
+Hovering over a class reference shows its original CSS rule when available. Named blocks such as `<style module="theme">` use that name instead of `styles`.
+
 ### TypeScript IntelliSense
 
 The extension configures VS Code to load `@g-casau/rsfc-typescript-plugin` into tsserver. This gives you:
