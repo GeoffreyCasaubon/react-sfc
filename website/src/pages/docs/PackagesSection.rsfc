@@ -11,7 +11,7 @@ import s from '../../styles/docs.module.css'
       <tbody>
         <tr><td><code className={s.code}>@g-casau/rsfc-vite-plugin</code></td><td>Vite plugin</td></tr>
         <tr><td><code className={s.code}>@g-casau/rsfc-webpack-loader</code></td><td>Webpack / Next.js loader</td></tr>
-        <tr><td><code className={s.code}>@g-casau/rsfc-core</code></td><td>Parser + generator — zero runtime deps</td></tr>
+        <tr><td><code className={s.code}>@g-casau/rsfc-core</code></td><td>Parser + generator</td></tr>
         <tr><td><code className={s.code}>@g-casau/rsfc-cli</code></td><td>CLI (<code className={s.code}>rsfc compile</code>, <code className={s.code}>rsfc parse</code>)</td></tr>
       </tbody>
     </table>
