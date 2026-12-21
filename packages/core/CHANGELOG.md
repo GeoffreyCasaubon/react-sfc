@@ -1,5 +1,15 @@
 # @g-casau/rsfc-core
 
+## 1.2.0
+
+### Minor Changes
+
+- cf645ae: Add camelCase aliases for dashed CSS Module class names while preserving their original keys. Keep the consumer packages aligned with the compiler so editor suggestions match the runtime module bindings.
+
+### Patch Changes
+
+- 67e25fa: Handle apostrophes in templates, callback prop types and CSS Module asset paths more reliably. Preserve literal dollar signs when inlining styles in the Webpack loader.
+
 ## 1.0.0
 
 ### Major Changes

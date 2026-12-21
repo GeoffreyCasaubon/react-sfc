@@ -1,5 +1,15 @@
 # @g-casau/rsfc-typescript-plugin
 
+## 1.1.1
+
+### Patch Changes
+
+- cf645ae: Add camelCase aliases for dashed CSS Module class names while preserving their original keys. Keep the consumer packages aligned with the compiler so editor suggestions match the runtime module bindings.
+- 67e25fa: Improve editor diagnostics and block completions, CSS Module completions, hover and same-file definition navigation, and package the full fallback TypeScript SDK. Resolve relative `.rsfc` imports to the real authored file and recognize function types in `defineProps`.
+- Updated dependencies [cf645ae]
+- Updated dependencies [67e25fa]
+  - @g-casau/rsfc-core@1.2.0
+
 ## 1.0.0
 
 ### Major Changes

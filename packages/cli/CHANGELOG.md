@@ -1,5 +1,18 @@
 # @g-casau/rsfc-cli
 
+## 1.2.0
+
+### Minor Changes
+
+- 67e25fa: Add `rsfc new` to scaffold a component or page with configurable directories, template, script and style options. Existing files are never overwritten.
+
+### Patch Changes
+
+- cf645ae: Add camelCase aliases for dashed CSS Module class names while preserving their original keys. Keep the consumer packages aligned with the compiler so editor suggestions match the runtime module bindings.
+- Updated dependencies [cf645ae]
+- Updated dependencies [67e25fa]
+  - @g-casau/rsfc-core@1.2.0
+
 ## 1.0.0
 
 ### Major Changes
