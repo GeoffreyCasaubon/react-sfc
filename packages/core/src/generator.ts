@@ -1,5 +1,6 @@
 import { scopeCss, transformModuleClasses } from "./styles.js";
 import type {
+  CssModuleClassLocation,
   GeneratedOutput,
   RawSourceMap,
   RsfcDescriptor,
@@ -306,6 +307,8 @@ export interface CssModule {
   css: string;
   classMap: Readonly<Record<string, string>>;
   rules: ReadonlyMap<string, string>;
+  /** Exact selector/rule offsets in the complete .rsfc source file. */
+  locations: ReadonlyMap<string, readonly CssModuleClassLocation[]>;
 }
 
 /** Shared runtime/editor view of the names and keys of each CSS Module block. */
@@ -321,9 +324,19 @@ export function getCssModules(
     const binding = typeof name === "string" && name !== ""
       ? name
       : ordinal === 0 ? "styles" : `styles_${ordinal}`;
-    const { css, classMap, rules = new Map<string, string>() } = transformModuleClasses(
+    const { css, classMap, rules = new Map<string, string>(), locations: relativeLocations } = transformModuleClasses(
       style.content, fnv1a32(`${descriptor.filename}:${styleIndex}`), style.lang, includeRules,
     );
+    const locations = new Map<string, readonly CssModuleClassLocation[]>();
+    const offset = style.loc.start.offset;
+    for (const [key, entries] of relativeLocations ?? []) {
+      locations.set(key, entries.map(entry => ({
+        selectorStart: entry.selectorStart + offset,
+        selectorEnd: entry.selectorEnd + offset,
+        ruleStart: entry.ruleStart + offset,
+        ruleEnd: entry.ruleEnd + offset,
+      })));
+    }
 
     // Keep authored keys, including dashed ones. Add conventional dot-access
     // aliases only after all exact keys have been registered.
@@ -334,8 +347,10 @@ export function getCssModules(
       classMap[alias] = hash;
       const rule = rules.get(key);
       if (rule !== undefined) rules.set(alias, rule);
+      const definition = locations.get(key);
+      if (definition) locations.set(alias, definition);
     }
-    modules.push({ styleIndex, binding, css, classMap, rules });
+    modules.push({ styleIndex, binding, css, classMap, rules, locations });
   });
   return modules;
 }
