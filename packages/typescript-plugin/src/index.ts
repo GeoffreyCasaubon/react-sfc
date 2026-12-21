@@ -1,5 +1,6 @@
 import type tsServer from "typescript/lib/tsserverlibrary";
 import { makeVirtualContent } from "./virtual.js";
+import { mapRsfcDefinitions } from "./definitions.js";
 import { installRsfcModuleResolution, VIRTUAL_EXT } from "./resolution.js";
 
 // ---------------------------------------------------------------------------
@@ -117,8 +118,32 @@ function init(modules: { typescript: typeof tsServer }) {
 
     log("host patched");
 
-    // Return the language service unmodified — type info comes from virtual files.
-    return info.languageService;
+    const service = info.languageService;
+    function readDefinitionSource(fileName: string): string | undefined {
+      const source = readFile(fileName);
+      if (source === undefined) return undefined;
+
+      // tsserver converts definition spans to line/column through ScriptInfo.
+      // Register the original file for navigation, but do not attach it to the
+      // TypeScript project (the synthetic TSX file is the compilation input).
+      info.project.projectService.getOrCreateScriptInfoForNormalizedPath(
+        ts.server.toNormalizedPath(fileName), false, undefined,
+        ts.ScriptKind.Deferred, false,
+      );
+      return source;
+    }
+
+    return {
+      ...service,
+      getDefinitionAtPosition(...args) {
+        return mapRsfcDefinitions(service.getDefinitionAtPosition(...args), readDefinitionSource);
+      },
+      getDefinitionAndBoundSpan(...args) {
+        const result = service.getDefinitionAndBoundSpan(...args);
+        const definitions = mapRsfcDefinitions(result?.definitions, readDefinitionSource);
+        return result && definitions ? { ...result, definitions } : result;
+      },
+    };
   }
 
   return { create };

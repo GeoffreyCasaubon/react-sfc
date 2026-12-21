@@ -40,7 +40,7 @@ function extractDefinePropsFromLines(lines: string[]): {
         if (ch === "<") {
           depth++;
           if (depth > 1) typeContent += ch;
-        } else if (ch === ">") {
+        } else if (ch === ">" && scanText[j - 1] !== "=") {
           depth--;
           if (depth === 0) {
             lastLineIdx = li;
@@ -56,7 +56,7 @@ function extractDefinePropsFromLines(lines: string[]): {
       if (depth > 0) {
         const t = typeContent.trimEnd();
         if (t && t[t.length - 1] !== "{" && t[t.length - 1] !== "<") {
-          typeContent = t + "; ";
+          typeContent = t + (t.endsWith("=>") ? " " : "; ");
         }
       }
     }
