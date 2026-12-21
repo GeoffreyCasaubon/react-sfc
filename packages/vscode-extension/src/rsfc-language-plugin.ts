@@ -119,7 +119,10 @@ function buildVirtualCode(snapshot: ts.IScriptSnapshot): VirtualCode {
       sourceOffsets: [descriptor.template.loc.start.offset],
       generatedOffsets: [descriptor.template.loc.start.offset],
       lengths: [descriptor.template.content.length],
-      data: { semantic: { shouldHighlight: () => false } },
+      data: {
+        semantic: { shouldHighlight: () => false },
+        navigation: { shouldHighlight: () => false, shouldRename: () => false },
+      },
     });
   }
 

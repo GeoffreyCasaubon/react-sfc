@@ -113,3 +113,65 @@ describe('RSFC source-level features through Volar', () => {
     }
   });
 });
+
+
+describe('CSS Module definitions through Volar', () => {
+  function position(source: string, offset: number) {
+    const lines = source.slice(0, offset).split('\n');
+    return { line: lines.length - 1, character: lines[lines.length - 1]!.length };
+  }
+
+  function check(source: string, target: string) {
+    const f = openFixture();
+    f.edit(source);
+    const index = source.indexOf(target);
+    return f.service.getDefinition(f.uri, position(source, index + 1))
+      .finally(() => f.service.dispose());
+  }
+
+  it('links an alias to the exact authored selector and complete rule in the same file', async () => {
+    const source = '<template><p className={styles.myCard}/></template>\r\n' +
+      '<style module>\r\n/* not .my-card */\r\n@media (hover: hover) { .primary, .my-card:hover { color: red; } }\r\n</style>';
+    const result = await check(source, 'myCard');
+    const selector = source.lastIndexOf('.my-card');
+    const ruleStart = source.indexOf('.primary');
+    const ruleEnd = source.indexOf('} }') + 1;
+    expect(result).toEqual([expect.objectContaining({
+      targetUri: 'file:///Component.rsfc',
+      targetSelectionRange: { start: position(source, selector), end: position(source, selector + '.my-card'.length) },
+      targetRange: { start: position(source, ruleStart), end: position(source, ruleEnd) },
+    })]);
+  });
+
+  it('supports named modules, bracket keys, and multiple authored rule matches', async () => {
+    const source = '<template><p className={theme["foo-bar"] + theme.fooBar}/></template>\n' +
+      '<style module="theme">.foo-bar { color: blue; } .fooBar { color: red; } .foo-bar:hover { color: green; }</style>';
+    const bracket = await check(source, '"foo-bar"');
+    expect(bracket?.map(link => link.targetSelectionRange.start).sort((a, b) => a.line - b.line || a.character - b.character)).toEqual([
+      position(source, source.indexOf('.foo-bar')),
+      position(source, source.lastIndexOf('.foo-bar')),
+    ]);
+    const dot = await check(source, 'fooBar');
+    expect(dot?.map(link => link.targetSelectionRange.start)).toEqual([position(source, source.lastIndexOf('.fooBar'))]);
+  });
+
+  it('uses the authored spelling for an escaped selector', async () => {
+    const selector = String.raw`.foo\:bar`;
+    const source = '<template><p className={styles["foo:bar"]}/></template><style module>' +
+      selector + '{color:red}</style>';
+    const result = await check(source, '"foo:bar"');
+    const start = source.indexOf(selector);
+    expect(result?.map(link => link.targetSelectionRange)).toEqual([
+      { start: position(source, start), end: position(source, start + selector.length) },
+    ]);
+  });
+
+  it('does not invent definitions for unknown keys, raw preprocessors, or local shadows', async () => {
+    const missing = '<template><p className={styles.unknown}/></template><style module>.known{}</style>';
+    expect(await check(missing, 'unknown')).toEqual([]);
+    const sass = '<template><p className={styles.known}/></template><style module lang="scss">.known{}</style>';
+    expect(await check(sass, 'known')).toEqual([]);
+    const shadow = '<template><p>{rows.map(styles => <i className={styles.known}/>)}</p></template><style module>.known{}</style>';
+    expect(await check(shadow, 'known')).toEqual([]);
+  });
+});

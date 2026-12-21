@@ -1,5 +1,6 @@
 import postcss, { type AtRule, type Root, type Rule } from "postcss";
 import selectorParser from "postcss-selector-parser";
+import type { CssModuleClassLocation } from "./types.js";
 import {
   rewriteLegacyModuleSelector,
   scopeLegacyCss,
@@ -77,6 +78,8 @@ interface ModuleClassTransform {
   classMap: Record<string, string>;
   /** Original rule text keyed by authored selector, not by its hashed name. */
   rules?: Map<string, string>;
+  /** Offsets relative to the authored stylesheet. */
+  locations?: Map<string, CssModuleClassLocation[]>;
 }
 
 export function transformModuleClasses(
@@ -87,6 +90,7 @@ export function transformModuleClasses(
   const classMap: Record<string, string> = Object.create(null);
   if (!root) return { css, classMap };
   const rules = includeRules ? new Map<string, string>() : undefined;
+  const locations = includeRules ? new Map<string, CssModuleClassLocation[]>() : undefined;
 
   root.walk((node) => {
     if (node.type === "atrule" && SELECTOR_AT_RULES.has(node.name.toLowerCase())) {
@@ -97,22 +101,40 @@ export function transformModuleClasses(
     if (node.type !== "rule" || insideKeyframes(node)) return;
     const ast = parseSelector(node.selector);
     if (!ast) return;
-    let originalRule: string | undefined;
+    if (rules && locations) {
+      // The parser can strip a comment from selector text, so calculate
+      // navigation offsets from the original spelling (including escapes).
+      const ruleStart = node.source?.start?.offset;
+      const ruleEnd = node.source?.end?.offset;
+      const rawSelector = node.raws.selector?.raw ?? node.selector;
+      const authoredAst = rawSelector === node.selector ? ast : parseSelector(rawSelector);
+      if (ruleStart !== undefined && ruleEnd !== undefined) {
+        const originalRule = css.slice(ruleStart, ruleEnd);
+        ast.walkClasses(className => {
+          if (!rules.has(className.value)) rules.set(className.value, originalRule);
+        });
+        authoredAst?.walkClasses((className) => {
+          const name = className.value;
+          const spelling = className.toString().trim();
+          // Require an exact token in the source rather than guessing a
+          // position when the selector parser normalizes an unusual spelling.
+          if (!spelling.startsWith(".") || !rawSelector.startsWith(spelling, className.sourceIndex)) return;
+          const selectorStart = ruleStart + className.sourceIndex;
+          if (!css.startsWith(spelling, selectorStart)) return;
+          const selectorEnd = selectorStart + spelling.length;
+          const entries = locations.get(name) ?? [];
+          if (entries[entries.length - 1]?.ruleStart !== ruleStart) {
+            entries.push({ selectorStart, selectorEnd, ruleStart, ruleEnd });
+            locations.set(name, entries);
+          }
+        });
+      }
+    }
     ast.walkClasses((className) => {
       const name = className.value;
-      if (rules && !rules.has(name)) {
-        // PostCSS offsets point into the original block even after earlier
-        // (possibly nested) selectors have been rewritten.
-        const start = node.source?.start?.offset;
-        const end = node.source?.end?.offset;
-        if (start !== undefined && end !== undefined) {
-          originalRule ??= css.slice(start, end);
-          rules.set(name, originalRule);
-        }
-      }
       className.value = classMap[name] ??= name + "_" + blockHash;
     });
     node.selector = ast.toString();
   });
-  return { css: root.toString(), classMap, ...(rules && { rules }) };
+  return { css: root.toString(), classMap, ...(rules && locations && { rules, locations }) };
 }
