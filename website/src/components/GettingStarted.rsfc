@@ -41,6 +41,10 @@ function highlightCode(code: string, lang: HighlightLang): string {
     <div className={styles.grid}>
       <div className={styles.left}>
         <h2 className={styles.heading}>Quick Installation</h2>
+        <p className={styles.setupLinks}>
+          Start with Vite 8 below, or
+          {' '}<a href={`${import.meta.env.BASE_URL}docs/#nextjs`}>see the Next.js 16 setup</a>.
+        </p>
         <div className={styles.steps}>
           {steps.map((s, i) => (
             <div key={s.n}>
@@ -139,6 +143,18 @@ function highlightCode(code: string, lang: HighlightLang): string {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+}
+
+.setupLinks {
+  margin: -1rem 0 1.5rem;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.setupLinks a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .stepRow {
