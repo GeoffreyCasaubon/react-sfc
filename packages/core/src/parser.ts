@@ -218,6 +218,9 @@ export function parse(
 
   let match: RegExpExecArray | null;
   while ((match = openTagRe.exec(source)) !== null) {
+    // Recovery from an unclosed block can see nested self-closing JSX. It
+    // does not have (or need) a corresponding closing tag.
+    if (match[0].endsWith("/>")) continue;
     const tagName = match[1]!;
     const attrsStr = match[2] as string;
     const openTagEnd = match.index + match[0].length;

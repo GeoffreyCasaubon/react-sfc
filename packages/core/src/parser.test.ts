@@ -401,6 +401,11 @@ describe("error cases", () => {
     expect(result.script).toBeNull();
   });
 
+  it("does not report a missing closing tag for self-closing JSX during recovery", () => {
+    const result = parse("<template><div />", { filename: "a.rsfc" });
+    expect(result.errors.map(error => error.message)).toEqual(["Missing closing tag </template>"]);
+  });
+
   it("continues parsing after a missing closing tag error", () => {
     const source = src(
       "<script>",
