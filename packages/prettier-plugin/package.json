@@ -1,0 +1,30 @@
+{
+  "name": "@g-casau/rsfc-prettier-plugin",
+  "version": "0.0.0",
+  "description": "Prettier plugin for RSFC (React Single File Components)",
+  "type": "module",
+  "license": "MIT",
+  "exports": "./index.js",
+  "files": [
+    "index.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "peerDependencies": {
+    "prettier": "^3.0.0"
+  },
+  "dependencies": {
+    "@g-casau/rsfc-core": "workspace:*"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

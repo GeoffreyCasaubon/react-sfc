@@ -77,6 +77,14 @@ CSS Modules class keys also reloads the page so styles and markup stay in sync.
 Refresh instrumentation is disabled for production builds, server rendering,
 and when Vite HMR is off.
 
+### Format and lint `.rsfc` files
+
+- [Prettier plugin](./packages/prettier-plugin): format script, template and
+  style blocks with Prettier 3, including opt-in format on save in VS Code.
+- [Oxlint companion](./packages/oxlint): check the authored JavaScript,
+  TypeScript and JSX in `.rsfc` files and report source locations. Run
+  `rsfc-oxlint` for RSFC files alongside regular `oxlint` for other files.
+
 ### Testing `.rsfc` with Vitest
 
 In a Vite 8 React project, add Vitest 4.1.4 or later in the 4.x line:
