@@ -25,6 +25,11 @@ function writeTmp(name: string, content: string): string {
 // ---------------------------------------------------------------------------
 
 describe("compileFile", () => {
+  it("preserves literal dollars in generated CSS", async () => {
+    const path = writeTmp("css-dollars.rsfc", '<style>.foo::after { content: "$$"; }</style>');
+    expect(await compileFile(path)).toContain("$$");
+  });
+
   it("produces JavaScript output from a simple component", async () => {
     const path = writeTmp("simple.rsfc", "<script>export const x = 1</script>");
     const code = await compileFile(path);

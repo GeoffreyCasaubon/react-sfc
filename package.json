@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "engines": {
-    "node": ">=18.0.0",
+    "node": "^20.19.0 || >=22.12.0",
     "pnpm": ">=9.0.0"
   },
   "packageManager": "pnpm@9.15.0",
@@ -15,7 +15,7 @@
     "build:extension": "pnpm --filter rsfc run build",
     "dev:playground-vite": "pnpm --filter playground-vite run dev",
     "dev:playground-next": "pnpm --filter playground-next run dev",
-    "test": "vitest run --workspace vitest.workspace.ts --passWithNoTests",
+    "test": "vitest run --workspace vitest.workspace.ts --passWithNoTests && pnpm --filter playground-vite test",
     "test:watch": "vitest --workspace vitest.workspace.ts --passWithNoTests",
     "test:coverage": "vitest run --workspace vitest.workspace.ts --passWithNoTests --coverage",
     "typecheck": "pnpm -r run typecheck",

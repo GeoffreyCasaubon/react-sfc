@@ -38,6 +38,8 @@ const double = count * 2
 
 ### Vite
 
+The RSFC Vite plugin requires Vite 8 and Node.js 20.19+ or 22.12+ (following Vite's supported Node release lines).
+
 ```bash
 npm install -D @g-casau/rsfc-vite-plugin @vitejs/plugin-react
 ```

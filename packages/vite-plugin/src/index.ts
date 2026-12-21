@@ -1,7 +1,7 @@
 import type { Plugin, TransformResult, ModuleNode } from "vite";
 import { transformWithOxc } from "vite";
 import { parse, generate } from "@g-casau/rsfc-core";
-import type { CustomBlock } from "@g-casau/rsfc-core";
+import type { CustomBlock, GeneratedOutput, VirtualModule } from "@g-casau/rsfc-core";
 
 export interface RsfcPluginOptions {
   /**
@@ -73,14 +73,33 @@ function makeFilter(
  * ```
  */
 export default function rsfc(options: RsfcPluginOptions = {}): Plugin {
-  // Per-instance cache: virtual module id → CSS code.
-  // Populated during transform, consumed by resolveId + load.
   const virtualModuleCache = new Map<string, string>();
-  // Tracks which virtual module ids were emitted by each source file.
-  // Used to purge stale entries when a file is re-transformed.
-  const fileToVirtualIds = new Map<string, Set<string>>();
-  // Cache last-seen source per file to detect style-only vs full changes in HMR.
-  const sourceCache = new Map<string, string>();
+  // HMR compares generated output, not just raw script/template blocks.
+  const compilations = new Map<string, Compilation>();
+
+  function compile(source: string, id: string, warn: (message: string) => void): Compilation {
+    const descriptor = parse(source, { filename: id });
+    for (const err of descriptor.errors) {
+      warn(`[rsfc] ${err.message} (${id}:${err.loc.start.line + 1})`);
+    }
+
+    const output = generate(descriptor);
+    const customBlocks = descriptor.customBlocks.filter((block) => options.customBlockTransforms?.[block.tag]);
+    return { output, customBlocks, scoped: descriptor.styles.some((style) => "scoped" in style.attrs) };
+  }
+
+  function updateCache(id: string, current: Compilation): void {
+    const previous = compilations.get(id);
+    const currentIds = new Set(current.output.virtualModules.map((vm) => vm.id));
+    for (const vm of previous?.output.virtualModules ?? []) {
+      if (!currentIds.has(vm.id)) virtualModuleCache.delete(vm.id);
+    }
+    for (const vm of current.output.virtualModules) {
+      virtualModuleCache.set(vm.id, vm.code);
+    }
+    compilations.set(id, current);
+  }
+
   const filter = makeFilter(
     options.include ?? ["**/*.rsfc"],
     options.exclude ?? ["node_modules/**"],
@@ -103,53 +122,24 @@ export default function rsfc(options: RsfcPluginOptions = {}): Plugin {
     async transform(code, id): Promise<TransformResult | null> {
       if (!filter(id)) return null;
 
-      // Keep a snapshot of the source for HMR diffing.
-      sourceCache.set(id, code);
+      const current = compile(code, id, (message) => this.warn(message));
+      updateCache(id, current);
 
-      const descriptor = parse(code, { filename: id });
-
-      // Surface parse errors as Vite warnings — never throw (resilient transform).
-      for (const err of descriptor.errors) {
-        this.warn(`[rsfc] ${err.message} (${id}:${err.loc.start.line + 1})`);
-      }
-
-      const output = generate(descriptor);
-
-      // Remove virtual module entries that no longer exist after a re-transform.
-      const prevIds = fileToVirtualIds.get(id);
-      const newIds = new Set(output.virtualModules.map((vm) => vm.id));
-      if (prevIds) {
-        for (const oldId of prevIds) {
-          if (!newIds.has(oldId)) virtualModuleCache.delete(oldId);
-        }
-      }
-      fileToVirtualIds.set(id, newIds);
-
-      // Register style virtual modules so resolveId + load can serve them.
-      for (const vm of output.virtualModules) {
-        virtualModuleCache.set(vm.id, vm.code);
-      }
-
-      // Append custom block transform outputs (if any) before esbuild so
-      // TypeScript in the transform result is also stripped.
+      // Append custom block output before OXC so TypeScript is stripped there too.
       let extraCode = "";
-      if (options.customBlockTransforms) {
-        for (const block of descriptor.customBlocks) {
-          const fn = options.customBlockTransforms[block.tag];
-          if (fn) {
-            const result = fn(block, id);
-            if (result != null) extraCode += "\n" + result;
-          }
-        }
+      for (const block of current.customBlocks) {
+        const result = options.customBlockTransforms?.[block.tag]?.(block, id);
+        if (result != null) extraCode += "\n" + result;
       }
 
       // Strip TypeScript and transform JSX via OXC. Using a synthetic .tsx
       // filename so OXC applies both TS stripping and JSX transformation,
       // which it would skip for the raw .rsfc id.
-      const stripped = await transformWithOxc(output.code + extraCode, id + ".tsx", {
+      const stripped = await transformWithOxc(current.output.code + extraCode, id + ".tsx", {
         lang: "tsx",
         target: "esnext",
-        jsx: { runtime: "automatic" },
+        // Core supplies @jsx/@jsxFrag for scoped markup; OXC ignores them in automatic mode.
+        jsx: { runtime: current.scoped ? "classic" : "automatic" },
       });
 
       return { code: stripped.code, map: stripped.map } as unknown as TransformResult;
@@ -158,52 +148,52 @@ export default function rsfc(options: RsfcPluginOptions = {}): Plugin {
     async handleHotUpdate({ file, read, modules, server }) {
       if (!filter(file)) return;
 
-      const newSource = await read();
-      const newDesc = parse(newSource, { filename: file });
+      const previous = compilations.get(file);
+      const current = compile(await read(), file, (message) => server.config.logger.warn(message));
+      updateCache(file, current);
 
-      for (const err of newDesc.errors) {
-        server.config.logger.warn(`[rsfc] ${err.message} (${file}:${err.loc.start.line + 1})`);
-      }
-
-      const output = generate(newDesc);
-
-      // Refresh style virtual module cache.
-      for (const vm of output.virtualModules) {
-        virtualModuleCache.set(vm.id, vm.code);
-      }
-
-      const styleModules: ModuleNode[] = output.virtualModules
+      const virtualNodes = current.output.virtualModules
         .map((vm) => server.moduleGraph.getModuleById(vm.id))
         .filter((m): m is ModuleNode => m !== null && m !== undefined);
 
-      // Detect style-only changes: if script, template, and clientScript blocks
-      // are unchanged we can do a targeted CSS hot-update (no component reload).
-      const prevSource = sourceCache.get(file);
-      sourceCache.set(file, newSource);
-
-      if (prevSource !== undefined && prevSource !== newSource) {
-        const prevDesc = parse(prevSource, { filename: file });
-        const jsUnchanged =
-          prevDesc.script?.content === newDesc.script?.content &&
-          prevDesc.scriptSetup?.content === newDesc.scriptSetup?.content &&
-          prevDesc.clientScript?.content === newDesc.clientScript?.content &&
-          prevDesc.template?.content === newDesc.template?.content &&
-          prevDesc.customBlocks.length === newDesc.customBlocks.length &&
-          prevDesc.customBlocks.every(
-            (b, i) =>
-              b.tag === newDesc.customBlocks[i]?.tag &&
-              b.content === newDesc.customBlocks[i]?.content,
-          );
-
-        if (jsUnchanged && styleModules.length > 0) {
-          // Style-only change: hot-swap CSS without re-rendering the component.
-          return styleModules;
+      if (previous && canUpdateCssOnly(previous, current)) {
+        const changedCss = current.output.virtualModules.filter(
+          (vm, i) => vm.code !== previous.output.virtualModules[i]?.code,
+        );
+        const changedNodes = changedCss
+          .map((vm) => server.moduleGraph.getModuleById(vm.id))
+          .filter((m): m is ModuleNode => m !== null && m !== undefined);
+        if (changedNodes.length > 0 && changedNodes.length === changedCss.length) {
+          return changedNodes;
         }
       }
 
-      // Script or template changed: full module invalidation triggers HMR
-      // boundary re-evaluation (component re-renders with new code).
-      return [...modules, ...styleModules];
+      // New/removed imports, scoped markup, and CSS Module class maps need
+      // to invalidate the source module as well as any existing virtual modules.
+      return [...new Set([...modules, ...virtualNodes])];
     },
   };
+}
+
+interface Compilation {
+  output: GeneratedOutput;
+  customBlocks: CustomBlock[];
+  scoped: boolean;
+}
+
+function sameTopology(previous: readonly VirtualModule[], next: readonly VirtualModule[]): boolean {
+  return previous.length === next.length && previous.every(
+    (vm, i) => vm.id === next[i]?.id && vm.moduleVar === next[i]?.moduleVar,
+  );
+}
+
+function canUpdateCssOnly(previous: Compilation, next: Compilation): boolean {
+  return previous.output.code === next.output.code
+    && JSON.stringify(previous.customBlocks) === JSON.stringify(next.customBlocks)
+    && sameTopology(previous.output.virtualModules, next.output.virtualModules)
+    && previous.output.virtualModules.every(
+      // Class maps are virtual JavaScript; CSS-only invalidation would keep
+      // the component's old bindings when classes are added or removed.
+      (vm, i) => vm.moduleVar === undefined || vm.code === next.output.virtualModules[i]?.code,
+    );
 }

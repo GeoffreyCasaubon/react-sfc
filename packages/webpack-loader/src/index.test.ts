@@ -119,6 +119,11 @@ describe("generated code — blocks", () => {
 // ---------------------------------------------------------------------------
 
 describe("style blocks — inline injection", () => {
+  it("preserves literal dollars in generated CSS", async () => {
+    const { code } = await runLoader('<style>.foo::after { content: "$$"; }</style>');
+    expect(code).toContain("$$");
+  });
+
   it("does not leave virtual module import ids in the output", async () => {
     const { code } = await runLoader("<style>.foo{}</style>", "/a.rsfc");
     // The \0 virtual id must not appear in the final code
