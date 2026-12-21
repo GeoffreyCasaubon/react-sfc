@@ -1,25 +1,28 @@
 <script setup lang="ts">
 const features = [
   {
-    icon: 'bolt',
+    icon: 'layers',
     color: 'primary' as const,
-    tag: 'COHESION',
-    title: 'Single File',
-    desc: 'Script, template, and styles live together in one .rsfc file. No scattered imports — everything your component needs in one place.',
+    title: 'Next.js 16',
+    desc: 'Use Webpack or Turbopack. Scoped styles and CSS Modules ship as real stylesheets, including for server-only components.',
+    label: 'Next.js setup',
+    href: `${import.meta.env.BASE_URL}docs/#nextjs`,
   },
   {
-    icon: 'layers',
+    icon: 'bolt',
     color: 'secondary' as const,
-    tag: 'SCOPED',
-    title: 'CSS Modules',
-    desc: 'Scoped styles via <style module>. The styles object is auto-injected — zero class name collisions, ever.',
+    title: 'Vite 8',
+    desc: 'Update styles during development without re-rendering when the generated JavaScript stays the same. Opt in to React Fast Refresh for script and template changes.',
+    label: 'Vite setup',
+    href: '#get-started',
   },
   {
     icon: 'terminal',
     color: 'primary' as const,
-    tag: 'PERFORMANCE',
-    title: 'Vite HMR',
-    desc: 'Hot module replacement out of the box. Style-only changes update without re-rendering the component tree.',
+    title: 'Prettier and Oxlint',
+    desc: 'Format RSFC blocks and see lint diagnostics at their original line and column in your .rsfc file.',
+    label: 'Formatting and linting',
+    href: `${import.meta.env.BASE_URL}docs/#tooling`,
   },
 ]
 </script>
@@ -28,23 +31,24 @@ const features = [
 <section id="features" className={styles.section}>
   <div className={styles.inner}>
     <div className={styles.header}>
-      <span className={styles.eyebrow}>ENGINEERING SPECS</span>
-      <h2 className={styles.heading}>Precision Built Core.</h2>
+      <span className={styles.eyebrow}>RSFC 1.2</span>
+      <h2 className={styles.heading}>What’s new</h2>
     </div>
     <div className={styles.grid}>
       {features.map((f) => (
         <div key={f.title} className={styles.card}>
           <span
             className={`material-symbols-outlined ${styles.icon} ${f.color === 'secondary' ? styles.iconSecondary : styles.iconPrimary}`}
+            aria-hidden="true"
           >
             {f.icon}
           </span>
           <h3 className={styles.cardTitle}>{f.title}</h3>
           <p className={styles.cardDesc}>{f.desc}</p>
-          <div className={`${styles.learnMore} ${f.color === 'secondary' ? styles.learnMoreSecondary : styles.learnMorePrimary}`}>
-            <span>LEARN MORE</span>
-            <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>arrow_forward</span>
-          </div>
+          <a href={f.href} className={`${styles.learnMore} ${f.color === 'secondary' ? styles.learnMoreSecondary : styles.learnMorePrimary}`}>
+            <span>{f.label}</span>
+            <span aria-hidden="true">→</span>
+          </a>
         </div>
       ))}
     </div>
@@ -127,18 +131,18 @@ const features = [
 
 .learnMore {
   display: flex;
+  width: fit-content;
   align-items: center;
   gap: 0.4rem;
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.05em;
-  opacity: 0;
-  transition: opacity 0.2s;
   padding-top: 0.5rem;
 }
 
-.card:hover .learnMore { opacity: 1; }
+.learnMore:hover { text-decoration: underline; }
+.learnMore:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 
 .learnMorePrimary { color: var(--primary); }
 .learnMoreSecondary { color: var(--secondary); }

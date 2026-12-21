@@ -1,5 +1,12 @@
 <script setup lang="ts">
 import s from '../../styles/docs.module.css'
+import CodeBlock from '../../components/docs/CodeBlock.rsfc'
+
+const toolingInstall = ['npm install -D prettier@^3 oxlint@^1.98.0 @g-casau/rsfc-prettier-plugin @g-casau/rsfc-oxlint']
+const toolingCommands = [
+  `npx prettier --plugin @g-casau/rsfc-prettier-plugin --write "src/**/*.rsfc"`,
+  `npx rsfc-oxlint src/Counter.rsfc`,
+]
 </script>
 
 <template>
@@ -12,9 +19,19 @@ import s from '../../styles/docs.module.css'
         <tr><td><code className={s.code}>@g-casau/rsfc-vite-plugin</code></td><td>Vite plugin</td></tr>
         <tr><td><code className={s.code}>@g-casau/rsfc-webpack-loader</code></td><td>Webpack / Next.js loader</td></tr>
         <tr><td><code className={s.code}>@g-casau/rsfc-core</code></td><td>Parser + generator</td></tr>
-        <tr><td><code className={s.code}>@g-casau/rsfc-cli</code></td><td>CLI (<code className={s.code}>rsfc compile</code>, <code className={s.code}>rsfc parse</code>)</td></tr>
+        <tr><td><code className={s.code}>@g-casau/rsfc-cli</code></td><td>CLI for scaffolding, compiling, and parsing components</td></tr>
+        <tr><td><code className={s.code}>@g-casau/rsfc-typescript-plugin</code></td><td>TypeScript language service plugin</td></tr>
+        <tr><td><code className={s.code}>@g-casau/rsfc-prettier-plugin</code></td><td>Prettier 3 plugin for .rsfc files</td></tr>
+        <tr><td><code className={s.code}>@g-casau/rsfc-oxlint</code></td><td>Oxlint companion for .rsfc files</td></tr>
       </tbody>
     </table>
   </div>
+  <h3 className={`${s.h3} ${s.anchor}`} id="tooling">Formatting and linting</h3>
+  <p className={s.p}>
+    Use Prettier to format RSFC blocks and run the RSFC companion separately from regular Oxlint.
+    Its diagnostics point to the original file, not to generated TSX.
+  </p>
+  <CodeBlock label="bash · Install" lang="bash" lines={toolingInstall} />
+  <CodeBlock label="bash · Format and lint" lang="bash" lines={toolingCommands} />
 </section>
 </template>

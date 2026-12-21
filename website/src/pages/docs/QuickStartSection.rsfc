@@ -14,20 +14,75 @@ const viteConfig = [
 
 const nextInstall = ['npm install -D @g-casau/rsfc-webpack-loader']
 
-const nextConfig = [
-  `const nextConfig = {`,
-  `  webpack(config) {`,
-  `    config.module.rules.push({`,
-  `      test: /\\.rsfc$/,`,
-  `      use: [`,
-  `        { loader: 'babel-loader', options: { presets: [['@babel/preset-react', { runtime: 'automatic' }], '@babel/preset-typescript'] } },`,
-  `        { loader: '@g-casau/rsfc-webpack-loader' },`,
-  `      ],`,
-  `    })`,
-  `    return config`,
-  `  },`,
-  `}`,
-  `export default nextConfig`,
+const webpackInstall = ['npm install -D @babel/core @babel/preset-typescript babel-loader']
+
+const turboConfig = [
+  "// next.config.ts",
+  "import type { NextConfig } from 'next'",
+  "",
+  "const loader = '@g-casau/rsfc-webpack-loader'",
+  "const style = /[?&]rsfc-style=[^&]+/",
+  "",
+  "export default {",
+  "  turbopack: {",
+  "    rules: {",
+  "      '*.rsfc': [",
+  "        {",
+  "          condition: { query: style },",
+  "          as: '*.css',",
+  "          loaders: [{ loader, options: { styles: 'turbopack' } }],",
+  "        },",
+  "        {",
+  "          condition: { not: { query: style } },",
+  "          as: '*.tsx',",
+  "          loaders: [{",
+  "            loader,",
+  "            options: { styles: 'turbopack', reactRefresh: process.env.NODE_ENV === 'development' },",
+  "          }],",
+  "        },",
+  "      ],",
+  "    },",
+  "  },",
+  "} satisfies NextConfig"
+]
+
+const webpackConfig = [
+  "// next.config.ts",
+  "import type { NextConfig } from 'next'",
+  "import { RsfcWebpackCssPlugin } from '@g-casau/rsfc-webpack-loader/webpack-css'",
+  "",
+  "const loader = '@g-casau/rsfc-webpack-loader'",
+  "",
+  "export default {",
+  "  // Preserve any other page extensions your app already uses.",
+  "  pageExtensions: ['tsx', 'ts', 'jsx', 'js', 'rsfc'],",
+  "  webpack(config, { dev, defaultLoaders }) {",
+  "    config.plugins.push(new RsfcWebpackCssPlugin())",
+  "    config.module.rules.push(",
+  "      {",
+  "        test: /\\.rsfc\\.__rsfc-\\d+\\.css$/,",
+  "        enforce: 'pre',",
+  "        use: [{ loader, options: { styles: 'webpack' } }],",
+  "      },",
+  "      {",
+  "        test: /\\.rsfc$/,",
+  "        use: [",
+  "          defaultLoaders.babel,",
+  "          {",
+  "            loader: 'babel-loader',",
+  "            options: {",
+  "              babelrc: false,",
+  "              configFile: false,",
+  "              presets: [['@babel/preset-typescript', { allExtensions: true, isTSX: true }]],",
+  "            },",
+  "          },",
+  "          { loader, options: { styles: 'webpack', reactRefresh: dev } },",
+  "        ],",
+  "      },",
+  "    )",
+  "    return config",
+  "  },",
+  "} satisfies NextConfig"
 ]
 
 const tsDecl = [
@@ -43,13 +98,33 @@ const tsDecl = [
 <section className={s.section} id="quick-start">
   <h2 className={s.h2}>Quick Start</h2>
 
-  <h3 className={s.h3}>Vite</h3>
+  <h3 className={s.h3}>Vite 8</h3>
+  <p className={s.p}>Use Node.js 20.19+ or 22.12+, in line with Vite 8’s supported Node releases.</p>
   <CodeBlock label="bash" lang="bash" lines={viteInstall} />
   <CodeBlock label="vite.config.ts" lang="typescript" lines={viteConfig} />
 
-  <h3 className={s.h3}>Next.js</h3>
+  <h3 className={`${s.h3} ${s.anchor}`} id="nextjs">Next.js 16</h3>
+  <p className={s.p}>
+    Use RSFC in the App Router with native stylesheets, even for server-only components. No Vite plugin
+    is required. Import a server-only component directly from a server page. For an interactive component,
+    import it from a TSX file with <code className={s.code}>'use client'</code>.
+  </p>
   <CodeBlock label="bash" lang="bash" lines={nextInstall} />
-  <CodeBlock label="next.config.ts" lang="typescript" lines={nextConfig} />
+
+  <h4 className={s.h3}>Turbopack (default)</h4>
+  <p className={s.p}>
+    The configuration uses resource query rules from Next.js 16.2 or later and was tested on 16.5.3.
+    Run <code className={s.code}>next dev</code> or <code className={s.code}>next build</code> as usual.
+  </p>
+  <CodeBlock label="next.config.ts · Turbopack" lang="typescript" lines={turboConfig} />
+
+  <h4 className={s.h3}>Webpack</h4>
+  <p className={s.p}>
+    Install the Babel dependencies below and use <code className={s.code}>--webpack</code> with
+    {' '}<code className={s.code}>next dev</code> and <code className={s.code}>next build</code>.
+  </p>
+  <CodeBlock label="bash" lang="bash" lines={webpackInstall} />
+  <CodeBlock label="next.config.ts · Webpack" lang="typescript" lines={webpackConfig} />
 
   <h3 className={s.h3}>TypeScript</h3>
   <p className={s.p}>Add a declaration file so TypeScript recognises <code className={s.code}>.rsfc</code> imports:</p>

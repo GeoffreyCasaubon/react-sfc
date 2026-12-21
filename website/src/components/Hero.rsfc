@@ -52,7 +52,7 @@ const tabs = {
   <nav className={styles.nav}>
     <div className={styles.navInner}>
       <div className={styles.navLeft}>
-        <a href="/" className={styles.logo} aria-label="RSFC">
+        <Link to="/" className={styles.logo} aria-label="RSFC">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="36" height="36" aria-hidden="true">
             <g transform="translate(256,256)">
               <ellipse rx="155" ry="62" transform="rotate(0)" fill="none" stroke="#3EC99E" strokeWidth="14" strokeLinecap="round"/>
@@ -62,7 +62,7 @@ const tabs = {
             </g>
           </svg>
           <span className={styles.logoText}>RSFC</span>
-        </a>
+        </Link>
         <div className={styles.navLinks}>
           <a href="#features" className={styles.navLink}>Features</a>
           <a href="#syntax" className={styles.navLink}>Examples</a>
@@ -90,10 +90,11 @@ const tabs = {
 
   <section className={styles.hero}>
     <div className={styles.heroLeft}>
-      <div className={styles.badge}>
-        <span className={styles.badgeDot} />
-        <span className={styles.badgeLabel}>v1.1.0 — Now Available</span>
-      </div>
+      <a href="https://github.com/GeoffreyCasaubon/react-sfc/releases/tag/v1.2.0" className={styles.badge}>
+        <span className={styles.badgeDot} aria-hidden="true" />
+        <span className={styles.badgeLabel}>v1.2.0 · Release notes</span>
+        <span className={styles.badgeArrow} aria-hidden="true">↗</span>
+      </a>
       <h1 className={styles.title}>
         Vue-style SFCs,<br />
         built for <span className={styles.titleReact}>React</span>.
@@ -101,7 +102,7 @@ const tabs = {
       <p className={styles.sub}>
         Colocate script, template, and styles in a single{' '}
         <code className={styles.mono}>.rsfc</code> file.
-        TypeScript-first with CSS Modules — zero extra config needed.
+        Keep React hooks, JSX, and TypeScript. Use scoped CSS or CSS Modules with Next.js 16 or Vite 8.
       </p>
       <div className={styles.actions}>
         <a href="#get-started" className={styles.btnPrimary}>GET STARTED</a>
@@ -284,6 +285,10 @@ const tabs = {
   width: fit-content;
 }
 
+.badge:hover { border-color: var(--primary); }
+.badge:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+.badgeArrow { color: var(--primary); line-height: 1; }
+
 .badgeDot {
   width: 8px;
   height: 8px;
@@ -296,6 +301,10 @@ const tabs = {
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badgeDot { animation: none; }
 }
 
 .badgeLabel {

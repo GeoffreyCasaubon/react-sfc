@@ -33,6 +33,9 @@
           </a>
         </li>
         <li>
+          <a href="https://github.com/GeoffreyCasaubon/react-sfc/releases" className={styles.colLink}>Release notes</a>
+        </li>
+        <li>
           <a
             href="https://www.npmjs.com/package/@g-casau/rsfc-vite-plugin"
             target="_blank"
