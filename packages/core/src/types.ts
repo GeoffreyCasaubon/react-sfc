@@ -116,6 +116,14 @@ export interface RawSourceMap {
   mappings: string;
 }
 
+/** Original selector/rule offsets, in UTF-16 code units. */
+export interface CssModuleClassLocation {
+  selectorStart: number;
+  selectorEnd: number;
+  ruleStart: number;
+  ruleEnd: number;
+}
+
 export interface VirtualModule {
   /** Virtual module id intercepted by the bundler plugin. */
   id: string;
