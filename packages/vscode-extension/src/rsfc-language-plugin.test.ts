@@ -87,9 +87,17 @@ describe('createVirtualCode — root', () => {
     expect(result.languageId).toBe('rsfc');
   });
 
-  it('root mappings are empty (everything via embeddedCodes)', () => {
+  it('maps the full source only for block completion and RSFC parser verification', () => {
     const result = createCode(RSFC_SCRIPT);
-    expect(result.mappings).toHaveLength(0);
+    expect(result.mappings).toHaveLength(1);
+    const mapping = result.mappings[0]!;
+    expect(mapping.sourceOffsets).toEqual([0]);
+    expect(mapping.generatedOffsets).toEqual([0]);
+    expect(mapping.lengths).toEqual([RSFC_SCRIPT.length]);
+    expect(mapping.data.completion).toBe(true);
+    expect(mapping.data.semantic).toBeUndefined();
+    expect(typeof mapping.data.verification === 'object' && mapping.data.verification.shouldReport?.('rsfc', undefined)).toBe(true);
+    expect(typeof mapping.data.verification === 'object' && mapping.data.verification.shouldReport?.('ts', undefined)).toBe(false);
   });
 });
 

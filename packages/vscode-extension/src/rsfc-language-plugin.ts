@@ -27,12 +27,20 @@ function makeSnapshot(text: string): ts.IScriptSnapshot {
 
 function buildVirtualCode(snapshot: ts.IScriptSnapshot): VirtualCode {
   const text = snapshot.getText(0, snapshot.getLength());
+  const rootMappings: CodeMapping[] = [{
+    sourceOffsets: [0],
+    generatedOffsets: [0],
+    lengths: [text.length],
+    // Only the RSFC parser reports on this raw document. TS/JSX diagnostics
+    // belong to the separate TSX virtual document and its precise mappings.
+    data: { verification: { shouldReport: source => source === 'rsfc' }, completion: true },
+  }];
 
   let descriptor;
   try {
     descriptor = parse(text, { filename: 'component.rsfc' });
   } catch {
-    return { id: 'root', languageId: 'rsfc', snapshot, mappings: [], embeddedCodes: [] };
+    return { id: 'root', languageId: 'rsfc', snapshot, mappings: rootMappings, embeddedCodes: [] };
   }
 
   let generated = '';
@@ -105,20 +113,17 @@ function buildVirtualCode(snapshot: ts.IScriptSnapshot): VirtualCode {
     });
   }
 
-  return {
-    id: 'root',
-    languageId: 'rsfc',
-    snapshot,
-    // Volar calls our source-level hover provider only on mapped positions.
-    // Keep the TSX service's existing mappings for completion and diagnostics.
-    mappings: descriptor.template && cssModules.length > 0 ? [{
+  // Hover remains narrowly mapped to template content with CSS Module keys.
+  if (descriptor.template && cssModules.length > 0) {
+    rootMappings.push({
       sourceOffsets: [descriptor.template.loc.start.offset],
       generatedOffsets: [descriptor.template.loc.start.offset],
       lengths: [descriptor.template.content.length],
       data: { semantic: { shouldHighlight: () => false } },
-    }] : [],
-    embeddedCodes,
-  };
+    });
+  }
+
+  return { id: 'root', languageId: 'rsfc', snapshot, mappings: rootMappings, embeddedCodes };
 }
 
 export const rsfcLanguagePlugin: LanguagePlugin<URI> = {

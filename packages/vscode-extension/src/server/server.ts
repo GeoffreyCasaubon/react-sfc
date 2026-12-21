@@ -137,19 +137,26 @@ function getCompletions(doc: TextDocument, offset: number) {
   const lineStart = text.lastIndexOf('\n', offset - 1) + 1;
   const linePrefix = text.slice(lineStart, offset);
 
-  const openTagMatch = linePrefix.match(/^(<)(script|clientScript|style|template|docs)\b([^>]*)$/);
+  const atNewTag = /^\s*<$/.test(linePrefix);
+  const openTagMatch = linePrefix.match(/^\s*<(script|clientScript|style|template|docs)\b([^>]*)$/);
+  if (!atNewTag && !openTagMatch) return [];
+
+  // Do not advertise RSFC blocks/attributes for JSX tags inside a component
+  // or tag-shaped input inside scripts, styles, docs or custom blocks.
+  const descriptor = safeParse(text, doc.uri);
+  if (descriptor && findBlockAtOffset(descriptor, offset)) return [];
+
   if (openTagMatch) {
-    const tagName = openTagMatch[2];
+    const tagName = openTagMatch[1];
     if (tagName === 'script' || tagName === 'clientScript') return SCRIPT_ATTR_COMPLETIONS;
     if (tagName === 'style') return STYLE_ATTR_COMPLETIONS;
     return [];
   }
 
-  if (/^\s*<$/.test(linePrefix)) return BLOCK_TAG_COMPLETIONS;
-  return [];
+  return BLOCK_TAG_COMPLETIONS;
 }
 
-function createRsfcServicePlugin(ts: typeof tsSdk | undefined): LanguageServicePlugin {
+export function createRsfcServicePlugin(ts: typeof tsSdk | undefined): LanguageServicePlugin {
   return {
     name: 'rsfc',
     capabilities: {
@@ -165,7 +172,7 @@ function createRsfcServicePlugin(ts: typeof tsSdk | undefined): LanguageServiceP
           if (doc.languageId !== 'rsfc') return null;
           const offset = doc.offsetAt(position);
           const items = getCompletions(doc, offset);
-          return { isIncomplete: false, items };
+          return items.length ? { isIncomplete: false, items } : null;
         },
 
         provideHover(doc, position, _token) {
@@ -267,29 +274,33 @@ function createRsfcServicePlugin(ts: typeof tsSdk | undefined): LanguageServiceP
 // Bootstrap
 // ---------------------------------------------------------------------------
 
-const connection = createConnection();
-const server = createServer(connection);
+function startServer() {
+  const connection = createConnection();
+  const server = createServer(connection);
 
-connection.onInitialize(params => {
-  const tsdk = (params.initializationOptions as { typescript?: { tsdk?: string } })?.typescript?.tsdk ?? '';
-  const { typescript: ts, diagnosticMessages } = loadTsdkByPath(tsdk, params.locale);
+  connection.onInitialize(params => {
+    const tsdk = (params.initializationOptions as { typescript?: { tsdk?: string } })?.typescript?.tsdk ?? '';
+    const { typescript: ts, diagnosticMessages } = loadTsdkByPath(tsdk, params.locale);
 
-  const rsfcPlugin = createRsfcServicePlugin(ts);
-  const tsPlugins = ts ? createVolarTypeScriptPlugin(ts) : [];
-  const project = createTypeScriptProject(ts, diagnosticMessages, ({ projectHost }) => {
-    const originalGetSettings = projectHost.getCompilationSettings.bind(projectHost);
-    projectHost.getCompilationSettings = () => {
-      const settings = originalGetSettings();
-      if (!settings.jsx) {
-        return { ...settings, jsx: ts?.JsxEmit?.Preserve ?? 1 };
-      }
-      return settings;
-    };
-    return { languagePlugins: [rsfcLanguagePlugin] };
+    const rsfcPlugin = createRsfcServicePlugin(ts);
+    const tsPlugins = ts ? createVolarTypeScriptPlugin(ts) : [];
+    const project = createTypeScriptProject(ts, diagnosticMessages, ({ projectHost }) => {
+      const originalGetSettings = projectHost.getCompilationSettings.bind(projectHost);
+      projectHost.getCompilationSettings = () => {
+        const settings = originalGetSettings();
+        if (!settings.jsx) {
+          return { ...settings, jsx: ts?.JsxEmit?.Preserve ?? 1 };
+        }
+        return settings;
+      };
+      return { languagePlugins: [rsfcLanguagePlugin] };
+    });
+    return server.initialize(params, project, [rsfcPlugin, ...tsPlugins]);
   });
-  return server.initialize(params, project, [rsfcPlugin, ...tsPlugins]);
-});
 
-connection.onInitialized(() => server.initialized());
-connection.onShutdown(() => server.shutdown());
-connection.listen();
+  connection.onInitialized(() => server.initialized());
+  connection.onShutdown(() => server.shutdown());
+  connection.listen();
+}
+
+if (require.main === module) startServer();
