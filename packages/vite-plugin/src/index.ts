@@ -5,6 +5,12 @@ import type { CustomBlock, GeneratedOutput, VirtualModule } from "@g-casau/rsfc-
 
 export interface RsfcPluginOptions {
   /**
+   * Enable React Fast Refresh instrumentation for the Vite dev client.
+   * Also configure @vitejs/plugin-react to include .rsfc files.
+   * @default false
+   */
+  reactRefresh?: boolean;
+  /**
    * Glob patterns to include as RSFC files.
    * @default ["**\/*.rsfc"]
    */
@@ -76,6 +82,7 @@ export default function rsfc(options: RsfcPluginOptions = {}): Plugin {
   const virtualModuleCache = new Map<string, string>();
   // HMR compares generated output, not just raw script/template blocks.
   const compilations = new Map<string, Compilation>();
+  let refreshDevClient = false;
 
   function compile(source: string, id: string, warn: (message: string) => void): Compilation {
     const descriptor = parse(source, { filename: id });
@@ -83,7 +90,9 @@ export default function rsfc(options: RsfcPluginOptions = {}): Plugin {
       warn(`[rsfc] ${err.message} (${id}:${err.loc.start.line + 1})`);
     }
 
-    const output = generate(descriptor);
+    // Keep the generated name consistent across environments sharing the HMR
+    // cache; refresh instrumentation itself is restricted to the dev client.
+    const output = generate(descriptor, { reactRefresh: options.reactRefresh === true });
     const customBlocks = descriptor.customBlocks.filter((block) => options.customBlockTransforms?.[block.tag]);
     return { output, customBlocks, scoped: descriptor.styles.some((style) => "scoped" in style.attrs) };
   }
@@ -108,6 +117,13 @@ export default function rsfc(options: RsfcPluginOptions = {}): Plugin {
   return {
     name: "vite-plugin-rsfc",
     enforce: "pre",
+
+    configResolved(config) {
+      refreshDevClient = options.reactRefresh === true
+        && config.command === "serve"
+        && !config.isProduction
+        && config.server.hmr !== false;
+    },
 
     resolveId(id) {
       // Only claim ids that we registered during a previous transform call.
@@ -135,17 +151,18 @@ export default function rsfc(options: RsfcPluginOptions = {}): Plugin {
       // Strip TypeScript and transform JSX via OXC. Using a synthetic .tsx
       // filename so OXC applies both TS stripping and JSX transformation,
       // which it would skip for the raw .rsfc id.
+      const refresh = refreshDevClient && this.environment?.config.consumer === "client";
       const stripped = await transformWithOxc(current.output.code + extraCode, id + ".tsx", {
         lang: "tsx",
         target: "esnext",
         // Core supplies @jsx/@jsxFrag for scoped markup; OXC ignores them in automatic mode.
-        jsx: { runtime: current.scoped ? "classic" : "automatic" },
+        jsx: { runtime: current.scoped ? "classic" : "automatic", refresh },
       });
 
       return { code: stripped.code, map: stripped.map } as unknown as TransformResult;
     },
 
-    async handleHotUpdate({ file, read, modules, server }) {
+    async handleHotUpdate({ file, read, modules, server, timestamp }) {
       if (!filter(file)) return;
 
       const previous = compilations.get(file);
@@ -156,7 +173,21 @@ export default function rsfc(options: RsfcPluginOptions = {}): Plugin {
         .map((vm) => server.moduleGraph.getModuleById(vm.id))
         .filter((m): m is ModuleNode => m !== null && m !== undefined);
 
-      if (previous && canUpdateCssOnly(previous, current)) {
+      const affected = [...new Set([...modules, ...virtualNodes])];
+      const stableStyles = previous && hasStableStyleBindings(previous, current);
+      if (refreshDevClient && previous && !stableStyles && affected.length > 0) {
+        // Refresh can accept the component before its new style graph is live.
+        // Reload these uncommon edits so markup, stylesheet imports, and
+        // generated class maps are evaluated together.
+        const invalidated = new Set<ModuleNode>();
+        for (const mod of affected) {
+          server.moduleGraph.invalidateModule(mod, invalidated, timestamp, true);
+        }
+        server.ws.send({ type: "full-reload" });
+        return [];
+      }
+
+      if (previous && stableStyles && canUpdateCssOnly(previous, current)) {
         const changedCss = current.output.virtualModules.filter(
           (vm, i) => vm.code !== previous.output.virtualModules[i]?.code,
         );
@@ -170,7 +201,7 @@ export default function rsfc(options: RsfcPluginOptions = {}): Plugin {
 
       // New/removed imports, scoped markup, and CSS Module class maps need
       // to invalidate the source module as well as any existing virtual modules.
-      return [...new Set([...modules, ...virtualNodes])];
+      return affected;
     },
   };
 }
@@ -189,7 +220,11 @@ function sameTopology(previous: readonly VirtualModule[], next: readonly Virtual
 
 function canUpdateCssOnly(previous: Compilation, next: Compilation): boolean {
   return previous.output.code === next.output.code
-    && JSON.stringify(previous.customBlocks) === JSON.stringify(next.customBlocks)
+    && JSON.stringify(previous.customBlocks) === JSON.stringify(next.customBlocks);
+}
+
+function hasStableStyleBindings(previous: Compilation, next: Compilation): boolean {
+  return previous.scoped === next.scoped
     && sameTopology(previous.output.virtualModules, next.output.virtualModules)
     && previous.output.virtualModules.every(
       // Class maps are virtual JavaScript; CSS-only invalidation would keep

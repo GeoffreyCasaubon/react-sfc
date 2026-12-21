@@ -16,5 +16,5 @@ export type {
 
 export { parse } from "./parser.js";
 export { generate, scopeCss, getCssModules, cssModuleClassMapExpression } from "./generator.js";
-export type { CssModule } from "./generator.js";
+export type { CssModule, GenerateOptions } from "./generator.js";
 export { compileCss, buildStyleIIFE } from "./css-compile.js";
