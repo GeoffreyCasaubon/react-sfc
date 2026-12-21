@@ -105,7 +105,7 @@
     }
   },
   "scripts": {
-    "build": "tsup && node -e \"const{mkdirSync,copyFileSync}=require('fs');mkdirSync('dist/tslib',{recursive:true});copyFileSync('node_modules/typescript/lib/typescript.js','dist/tslib/typescript.js');\"",
+    "build": "tsup && node scripts/copy-runtime.cjs",
     "dev": "tsup --watch",
     "test": "vitest run",
     "package": "vsce package --no-dependencies",
