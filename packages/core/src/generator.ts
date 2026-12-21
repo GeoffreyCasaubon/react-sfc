@@ -169,7 +169,7 @@ function extractDefineProps(lines: SetupLine[]): {
         if (ch === "<") {
           depth++;
           if (depth > 1) typeContent += ch; // nested generic, e.g. Array<string>
-        } else if (ch === ">") {
+        } else if (ch === ">" && scanText[j - 1] !== "=") {
           depth--;
           if (depth === 0) {
             lastLineIdx = li;
@@ -187,7 +187,7 @@ function extractDefineProps(lines: SetupLine[]): {
       if (depth > 0) {
         const t = typeContent.trimEnd();
         if (t && t[t.length - 1] !== "{" && t[t.length - 1] !== "<") {
-          typeContent = t + "; ";
+          typeContent = t + (t.endsWith("=>") ? " " : "; ");
         }
       }
     }
@@ -319,27 +319,53 @@ function scopeSelectorList(list: string, attr: string): string {
 // CSS Modules helpers
 // ---------------------------------------------------------------------------
 
-/** Collect all .className tokens from a CSS string. */
-function extractClassNames(css: string): string[] {
-  const names = new Set<string>();
-  const re = /\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(css)) !== null) {
-    names.add(m[1]!);
-  }
-  return [...names];
-}
+// Match strings, comments and URL tokens as indivisible units, so a dot in
+// quoted attributes, asset paths or comments never becomes a class.
+const CSS_LITERAL = String.raw`\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\(\s*(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|(?:\\[\s\S]|[^\\)])*)\s*\)`;
 
-/** Replace each `.name` with `.hashedName`. Longer names are processed first
- *  to avoid partial replacement (`.btn-primary` before `.btn`). */
-function transformClassNames(css: string, classMap: Record<string, string>): string {
-  const entries = Object.entries(classMap).sort(([a], [b]) => b.length - a.length);
-  let result = css;
-  for (const [name, hashed] of entries) {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    result = result.replace(new RegExp(`\\.${escaped}(?![a-zA-Z0-9_-])`, "g"), `.${hashed}`);
+function transformModuleClasses(
+  css: string, blockHash: string, lang?: string,
+): { css: string; classMap: Record<string, string> } {
+  const classMap: Record<string, string> = Object.create(null);
+  const transformSelector = (selector: string): string => selector.replace(
+    new RegExp(CSS_LITERAL + String.raw`|\.([a-zA-Z_-][a-zA-Z0-9_-]*)`, "gi"),
+    (token: string, name: string | undefined) => {
+      if (name === undefined) return token;
+      return "." + (classMap[name] ??= name + "_" + blockHash);
+    },
+  );
+
+  // Indented preprocessors can omit every brace. Preserve support for those
+  // sources while still leaving literals (including URLs) untouched.
+  const boundaries = new RegExp(CSS_LITERAL + String.raw`|([{};()[\]])`, "gi");
+  let out = "";
+  let start = 0;
+  let groupDepth = 0;
+  let sawBlock = false;
+  let match: RegExpExecArray | null;
+  while ((match = boundaries.exec(css)) !== null) {
+    const token = match[1];
+    if (token === "(" || token === "[") groupDepth++;
+    else if (token === ")" || token === "]") groupDepth = Math.max(0, groupDepth - 1);
+    else if (token && groupDepth === 0) {
+      const prelude = css.slice(start, match.index);
+      const rule = prelude.replace(/^(?:\s|\/\*[\s\S]*?\*\/)*/, "");
+      // Most at-rule parameters are not selectors. Rule bodies, including
+      // nested selectors under at-rules, are scanned independently.
+      if (token === "{") {
+        sawBlock = true;
+        const hasSelector = !rule.startsWith("@") || /^@(?:scope|nest|at-root)\b/i.test(rule);
+        out += !hasSelector || /^--[\w-]+\s*:/.test(rule)
+          ? prelude : transformSelector(prelude);
+      } else out += prelude;
+      out += token;
+      start = boundaries.lastIndex;
+    }
   }
-  return result;
+  if (!sawBlock && (lang === "sass" || lang === "styl" || lang === "stylus")) {
+    return { css: transformSelector(css), classMap };
+  }
+  return { css: out + css.slice(start), classMap };
 }
 
 // @-rules whose entire block must be passed through unchanged (no selector inside).
@@ -434,12 +460,7 @@ export function generate(descriptor: RsfcDescriptor): GeneratedOutput {
     if (isModule) {
       // Per-block hash so two module blocks in the same file don't collide.
       const blockHash = fnv1a32(`${descriptor.filename}:${i}`);
-      const classNames = extractClassNames(cssContent);
-      const classMap: Record<string, string> = {};
-      for (const name of classNames) {
-        classMap[name] = `${name}_${blockHash}`;
-      }
-      const transformedCss = transformClassNames(cssContent, classMap);
+      const { css: transformedCss, classMap } = transformModuleClasses(cssContent, blockHash, style.lang);
 
       // Named blocks use the attribute value; unnamed blocks get unique names
       // so multiple <style module> blocks in the same file don't shadow each other.
