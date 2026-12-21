@@ -53,6 +53,51 @@ import rsfc from '@g-casau/rsfc-vite-plugin'
 export default defineConfig({ plugins: [rsfc(), react()] })
 ```
 
+### Testing `.rsfc` with Vitest
+
+In a Vite 8 React project, add Vitest 4.1.4 or later in the 4.x line:
+
+```bash
+npm install -D vitest@^4.1.4
+```
+
+Vitest reads the `vite.config.ts` above, including `rsfc()`. A separate RSFC
+transformer or a precompile step is not needed. If you use a separate
+`vitest.config.ts`, [merge in the Vite config](https://vitest.dev/config/) or
+register both the RSFC and React plugins there.
+
+```html
+<!-- Badge.rsfc -->
+<template>
+  <span className={styles.badge}>Ready</span>
+</template>
+
+<style module>
+.badge { font-weight: bold; }
+</style>
+```
+
+```tsx
+// Badge.test.tsx
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, it } from 'vitest'
+import Badge from './Badge.rsfc'
+
+it('renders an RSFC with a CSS Modules class', () => {
+  const html = renderToStaticMarkup(<Badge />)
+  expect(html).toMatch(/<span class="[^"]+">Ready<\/span>/)
+})
+```
+
+Run `npx vitest run`. This example uses Vitest's Node environment; it does not
+need a browser or a DOM emulator. The repo's
+[consumer fixture](./packages/playground-vite/src/consumer.test.tsx) tests
+CSS Modules and scoped markup against the workspace build. In this repo, run
+`pnpm build` then `pnpm --filter playground-vite test` after installing dependencies.
+
+RSFC does not provide a Jest transformer or a custom snapshot serializer.
+Exact `.rsfc` source lines in Vitest stack traces are not guaranteed.
+
 ### Next.js
 
 ```bash
@@ -132,7 +177,7 @@ pnpm dev:playground-vite   # http://localhost:5173
 pnpm dev:playground-next   # http://localhost:3000
 ```
 
-Requires Node ≥ 18 and pnpm ≥ 9.
+Requires Node.js 20.19+ or 22.12+ and pnpm 9+.
 
 ## License
 
