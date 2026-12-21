@@ -5,22 +5,25 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "dev:webpack": "next dev --webpack",
+    "build:webpack": "next build --webpack",
+    "test:e2e": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "@g-casau/rsfc-webpack-loader": "workspace:*",
-    "next": "^15.0.0",
+    "next": "^16.5.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@babel/core": "^7.26.0",
-    "@babel/preset-react": "^7.26.0",
     "@babel/preset-typescript": "^7.26.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "babel-loader": "^9.2.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "playwright": "^1.66.1"
   }
 }

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
   title: "RSFC Playground — Next.js",
-  description: "React Single File Components with Next.js 15 + SSR",
+  description: "React Single File Components with Next.js 16 + SSR",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
