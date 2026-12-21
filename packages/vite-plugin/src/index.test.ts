@@ -416,16 +416,15 @@ function callHotUpdate(
   plugin: import("vite").Plugin,
   file: string,
   source: string,
-  existingVmId?: string
+  existingVmIds: string | string[] = []
 ) {
   const fn = plugin.handleHotUpdate;
   if (fn === undefined || typeof fn !== "function")
     throw new Error("handleHotUpdate not defined");
 
   const mockMod = { id: file } as unknown as import("vite").ModuleNode;
-  const styleNode = existingVmId
-    ? ({ id: existingVmId } as unknown as import("vite").ModuleNode)
-    : null;
+  const ids = typeof existingVmIds === "string" ? [existingVmIds] : existingVmIds;
+  const virtualNodes = new Map(ids.map((id) => [id, { id }]));
 
   const ctx = {
     file,
@@ -434,9 +433,9 @@ function callHotUpdate(
     read: () => source,
     server: {
       moduleGraph: {
-        getModuleById: (id: string) =>
-          id === existingVmId ? styleNode : null,
+        getModuleById: (id: string) => virtualNodes.get(id) ?? null,
       },
+      config: { logger: { warn: vi.fn() } },
     },
   } as unknown as HmrCtx;
 
@@ -485,5 +484,54 @@ describe("handleHotUpdate", () => {
     );
     expect(Array.isArray(result)).toBe(true);
     expect((result as import("vite").ModuleNode[]).some((m) => m.id === vmId)).toBe(true);
+  });
+
+  const file = "/comp.rsfc";
+  const firstStyle = "\0rsfc:style:/comp.rsfc:0.css";
+  const secondStyle = "\0rsfc:style:/comp.rsfc:1.css";
+  const classMap = "\0rsfc:cssmodule:/comp.rsfc:0";
+  const template = '<template><div className="foo" /></template>';
+
+  it("refreshes only changed CSS when JS bindings and style imports stay the same", async () => {
+    const plugin = rsfcPlugin();
+    await callTransform(plugin, template + "<style>.foo{color:red}</style><style>.bar{}</style>", file);
+    const result = await callHotUpdate(plugin, file, template + "<style>.foo{color:blue}</style><style>.bar{}</style>", [firstStyle, secondStyle]);
+    expect(result).toEqual([{ id: firstStyle }]);
+  });
+
+  it("invalidates the source when a style becomes scoped", async () => {
+    const plugin = rsfcPlugin();
+    await callTransform(plugin, template + "<style>.foo{}</style>", file);
+    const result = await callHotUpdate(plugin, file, template + "<style scoped>.foo{}</style>", firstStyle);
+    expect(result).toContainEqual({ id: file });
+    expect(callLoad(plugin, firstStyle)).toMatchObject({ code: expect.stringContaining("data-v-") });
+  });
+
+  it("invalidates the source and prunes deleted virtual styles even when one remains", async () => {
+    const plugin = rsfcPlugin();
+    await callTransform(plugin, template + "<style>.foo{}</style><style>.bar{}</style>", file);
+    const result = await callHotUpdate(plugin, file, template + "<style>.foo{}</style>", [firstStyle, secondStyle]);
+    expect(result).toContainEqual({ id: file });
+    expect(callLoad(plugin, secondStyle)).toBeNull();
+    expect(callResolveId(plugin, secondStyle)).toBeNull();
+  });
+
+  it("invalidates the source and class map when CSS Module classes change", async () => {
+    const plugin = rsfcPlugin();
+    const component = '<template><div className={styles.foo} /></template>';
+    await callTransform(plugin, component + "<style module>.foo{}</style>", file);
+    const result = await callHotUpdate(plugin, file, component + "<style module>.foo{}.bar{}</style>", [firstStyle, classMap]);
+    expect(result).toContainEqual({ id: file });
+    expect(result).toContainEqual({ id: classMap });
+  });
+
+  it("invalidates JS when a custom transform's attributes change", async () => {
+    const plugin = rsfcPlugin({
+      customBlockTransforms: { meta: (block) => `export const name = ${JSON.stringify(block.attrs.name)};` },
+    });
+    const style = template + "<style>.foo{}</style>";
+    await callTransform(plugin, style + '<meta name="old">value</meta>', file);
+    const result = await callHotUpdate(plugin, file, style + '<meta name="new">value</meta>', firstStyle);
+    expect(result).toContainEqual({ id: file });
   });
 });

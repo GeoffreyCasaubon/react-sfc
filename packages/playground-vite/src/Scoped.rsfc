@@ -1,0 +1,7 @@
+<template>
+  <div className="text">Scoped text</div>
+</template>
+
+<style scoped>
+.text { color: navy; }
+</style>

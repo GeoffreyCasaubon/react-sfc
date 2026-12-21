@@ -81,13 +81,13 @@ async function injectStyles(code: string, virtualModules: VirtualModule[]): Prom
       const importStatement = `import ${vm.moduleVar} from "${vm.id}";`;
       result = result.replace(
         importStatement,
-        `const ${vm.moduleVar} = ${JSON.stringify(vm.classMap ?? {})};`,
+        () => `const ${vm.moduleVar} = ${JSON.stringify(vm.classMap ?? {})};`,
       );
     } else {
       // Regular style VM: compile (if needed) and inject via IIFE.
       const importStatement = `import "${vm.id}";`;
       const css = await compileCss(vm);
-      result = result.replace(importStatement, buildStyleIIFE(css, styleIdx));
+      result = result.replace(importStatement, () => buildStyleIIFE(css, styleIdx));
       styleIdx++;
     }
   }

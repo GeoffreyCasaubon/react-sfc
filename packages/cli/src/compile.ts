@@ -54,7 +54,7 @@ async function inlineVirtualModules(
       const importStatement = `import ${vm.moduleVar} from "${vm.id}";`;
       result = result.replace(
         importStatement,
-        `const ${vm.moduleVar} = ${JSON.stringify(vm.classMap ?? {})};`,
+        () => `const ${vm.moduleVar} = ${JSON.stringify(vm.classMap ?? {})};`,
       );
     } else {
       const importStatement = `import "${vm.id}";`;
@@ -66,7 +66,7 @@ async function inlineVirtualModules(
       } catch {
         css = vm.code;
       }
-      result = result.replace(importStatement, buildStyleIIFE(css, styleIdx));
+      result = result.replace(importStatement, () => buildStyleIIFE(css, styleIdx));
       styleIdx++;
     }
   }
