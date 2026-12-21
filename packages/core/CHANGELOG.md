@@ -1,5 +1,15 @@
 # @g-casau/rsfc-core
 
+## 1.2.0
+
+### Minor Changes
+
+- cf645ae: Add camelCase aliases for dashed CSS Module class names while preserving their original keys. Keep the consumer packages aligned with the compiler so editor suggestions match the runtime module bindings.
+
+### Patch Changes
+
+- 67e25fa: Handle apostrophes in templates, callback prop types and CSS Module asset paths more reliably. Preserve literal dollar signs when inlining styles in the Webpack loader.
+
 ## 1.0.0
 
 ### Major Changes
@@ -7,7 +17,6 @@
 - Initial stable release — 1.0.0.
 
   Full feature set:
-
   - `@g-casau/rsfc-core` — zero-dep parser + generator, `defineProps<T>()` macro (incl. multi-line types), scoped/module CSS, CSS preprocessors (Sass/Less/Stylus), V3 source maps
   - `@g-casau/rsfc-vite-plugin` — Vite 5+ integration, smart HMR (style-only vs full), custom block transforms
   - `@g-casau/rsfc-webpack-loader` — Webpack 5+ / Next.js 15 integration

@@ -19,8 +19,8 @@ Changesets are applied in the runner only. No credentials or npm writes are used
 
 ## 2. Configure npm Trusted Publishing (once per package)
 
-For each existing public `@g-casau/rsfc-*` package, set up [npm Trusted
-Publishing](https://docs.npmjs.com/trusted-publishers/) for this GitHub workflow:
+For each `@g-casau/rsfc-*` package this workflow will stage, set up [npm
+Trusted Publishing](https://docs.npmjs.com/trusted-publishers/):
 
 - Owner: `GeoffreyCasaubon`
 - Repository: `react-sfc`
@@ -32,20 +32,33 @@ Create the `npm-release` environment in GitHub and restrict it to `main`;
 consider adding required reviewers. npm requires a new trust configuration
 to be used successfully within two days. Configure it when ready to stage.
 
-If a new package has no npm entry yet, a maintainer must bootstrap it before
-using Trusted Publishing. Download the verified tarball from the workflow's
-artifact, sign in to npm locally with your own account and 2FA, and follow
-[npm's first-stage and approval procedure](https://docs.npmjs.com/staged-publishing/).
-For the current release, that applies to the Prettier and Oxlint packages if
-they are not already registered. Staging a new name may create a placeholder
-visible on npm; do not do it just to test access.
+For the first release of Prettier and Oxlint, run **Release** on the merged
+version commit with **stage** unchecked. Download and extract its
+`rsfc-npm-packages` artifact. With npm 11.21.3 or later and your own npm
+maintainer account, run from the extracted directory:
+
+```sh
+npm login --registry=https://registry.npmjs.org
+npm stage publish ./g-casau-rsfc-prettier-plugin-0.1.0.tgz --access public --registry=https://registry.npmjs.org
+npm stage publish ./g-casau-rsfc-oxlint-0.1.0.tgz --access public --registry=https://registry.npmjs.org
+```
+
+Check that **both exact versions** appear in your npm staging list and leave
+them pending. Staging a new name can create a public placeholder
+(`0.0.0-stage`); see [npm's staged publishing docs](https://docs.npmjs.com/staged-publishing/).
+For this release, only the other five packages need Trusted Publishing set up.
+Configure Trusted Publishing for the two plugins when preparing their next
+release, and leave the local-staging checkbox off for normal releases.
 
 ## 3. Stage and approve
 
 After the reviewed version PR is on `main`, run **Release** there with
 **stage** checked and enter the exact reviewed commit SHA. The job re-runs the
 tests, rejects pending Changesets, skips versions already public, and uses GitHub
-OIDC to stage the remaining tarballs without a stored npm token.
+OIDC to stage the remaining tarballs without a stored npm token. Check
+**plugins_staged_locally** only after verifying both plugins' exact versions
+are pending on npm. That tells the workflow not to submit either plugin again.
+Do not check this box to skip an unrelated or missing package.
 
 Review and approve them on npm with 2FA to make them public. Approve core
 before the packages that depend on it. If a run fails after staging some

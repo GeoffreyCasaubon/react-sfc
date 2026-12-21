@@ -7,6 +7,9 @@ on:
       - 'scripts/pack-npm.sh'
       - 'scripts/stage-npm.sh'
       - 'scripts/test-stage-npm.sh'
+      - '.changeset/**'
+      - 'packages/*/package.json'
+      - 'pnpm-lock.yaml'
   workflow_dispatch:
     inputs:
       stage:
@@ -17,6 +20,10 @@ on:
         description: Exact main commit SHA reviewed for staging (required only when stage is enabled)
         type: string
         required: false
+      plugins_staged_locally:
+        description: Skip Prettier and Oxlint (both exact versions already staged locally)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -88,3 +95,5 @@ jobs:
           name: rsfc-npm-packages
           path: ${{ runner.temp }}/rsfc-npm
       - run: bash scripts/stage-npm.sh "$RUNNER_TEMP/rsfc-npm"
+        env:
+          PLUGINS_STAGED_LOCALLY: ${{ inputs.plugins_staged_locally }}

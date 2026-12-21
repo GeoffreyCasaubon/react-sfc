@@ -1,6 +1,6 @@
 {
   "name": "@g-casau/rsfc-oxlint",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Check React Single File Components with Oxlint",
   "type": "module",
   "license": "MIT",

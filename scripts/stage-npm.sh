@@ -26,6 +26,11 @@ for suffix in core cli typescript-plugin vite-plugin webpack-loader prettier-plu
     select(.name == $name and .private != true)
     | .version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$") and . != "0.0.0")
   ' <<<"$manifest")
+  if [[ ${PLUGINS_STAGED_LOCALLY:-false} == true &&
+        ( "$suffix" == prettier-plugin || "$suffix" == oxlint ) ]]; then
+    echo "Skipping $name@$version as explicitly marked staged locally."
+    continue
+  fi
   if ! versions=$(npm view "$name" versions --json --registry="$registry"); then
     echo "Cannot read $name on npm. Check registry access or bootstrap a new package before retrying." >&2
     exit 1
