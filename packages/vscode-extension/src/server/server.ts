@@ -13,9 +13,10 @@ import type { LanguageServicePlugin } from '@volar/language-service';
 import type { DocumentSymbol, FoldingRange } from 'vscode-languageserver-protocol';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import type * as tsSdk from 'typescript';
+import { URI } from 'vscode-uri';
 import { parse, type RsfcDescriptor, type SourceLocation } from '@g-casau/rsfc-core';
 import { rsfcLanguagePlugin } from '../rsfc-language-plugin';
-import { findCssModuleHover } from './css-module-hover';
+import { findCssModuleDefinition, findCssModuleHover } from './css-module-hover';
 import { create as createVolarTypeScriptPlugin } from 'volar-service-typescript';
 
 // ---------------------------------------------------------------------------
@@ -162,17 +163,34 @@ export function createRsfcServicePlugin(ts: typeof tsSdk | undefined): LanguageS
     capabilities: {
       completionProvider: { triggerCharacters: ['<', ' '] },
       hoverProvider: true,
+      definitionProvider: true,
       documentSymbolProvider: true,
       foldingRangeProvider: true,
       diagnosticProvider: { interFileDependencies: false, workspaceDiagnostics: false },
     },
-    create(_context) {
+    create(context) {
       return {
         provideCompletionItems(doc, position, _ctx, _token) {
           if (doc.languageId !== 'rsfc') return null;
           const offset = doc.offsetAt(position);
           const items = getCompletions(doc, offset);
           return items.length ? { isIncomplete: false, items } : null;
+        },
+
+        provideDefinition(doc, position) {
+          if (!ts || doc.languageId !== 'rsfc') return null;
+          const descriptor = safeParse(doc.getText(), doc.uri);
+          if (!descriptor) return null;
+          const definition = findCssModuleDefinition(ts, descriptor, doc.offsetAt(position));
+          if (!definition) return null;
+          const targetUri = context.decodeEmbeddedDocumentUri(URI.parse(doc.uri))?.[0].toString() ?? doc.uri;
+          const range = (start: number, end: number) => ({ start: doc.positionAt(start), end: doc.positionAt(end) });
+          return definition.targets.map(target => ({
+            originSelectionRange: range(definition.start, definition.end),
+            targetUri,
+            targetRange: range(target.ruleStart, target.ruleEnd),
+            targetSelectionRange: range(target.selectorStart, target.selectorEnd),
+          }));
         },
 
         provideHover(doc, position, _token) {

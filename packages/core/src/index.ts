@@ -12,6 +12,7 @@ export type {
   SourceLocation,
   StyleBlock,
   CustomBlock,
+  CssModuleClassLocation,
 } from "./types.js";
 
 export { parse } from "./parser.js";
