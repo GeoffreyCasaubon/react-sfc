@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { transform } from "esbuild";
-import { parse, generate, compileCss, buildStyleIIFE } from "@g-casau/rsfc-core";
+import { parse, generate, compileCss, buildStyleIIFE, cssModuleClassMapExpression } from "@g-casau/rsfc-core";
 import type { RsfcDescriptor, VirtualModule } from "@g-casau/rsfc-core";
 
 // ---------------------------------------------------------------------------
@@ -54,7 +54,7 @@ async function inlineVirtualModules(
       const importStatement = `import ${vm.moduleVar} from "${vm.id}";`;
       result = result.replace(
         importStatement,
-        () => `const ${vm.moduleVar} = ${JSON.stringify(vm.classMap ?? {})};`,
+        () => `const ${vm.moduleVar} = ${cssModuleClassMapExpression(vm.classMap ?? {})};`,
       );
     } else {
       const importStatement = `import "${vm.id}";`;

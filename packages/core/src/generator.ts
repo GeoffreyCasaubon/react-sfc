@@ -3,6 +3,7 @@ import type {
   GeneratedOutput,
   RawSourceMap,
   RsfcDescriptor,
+  StyleBlock,
   VirtualModule,
 } from "./types.js";
 
@@ -299,6 +300,53 @@ function fnv1a32(s: string): string {
 // Public API
 // ---------------------------------------------------------------------------
 
+export interface CssModule {
+  styleIndex: number;
+  binding: string;
+  css: string;
+  classMap: Readonly<Record<string, string>>;
+  rules: ReadonlyMap<string, string>;
+}
+
+/** Shared runtime/editor view of the names and keys of each CSS Module block. */
+export function getCssModules(
+  descriptor: Pick<RsfcDescriptor, "filename" | "styles">,
+  { includeRules = false }: { includeRules?: boolean } = {},
+): CssModule[] {
+  const modules: CssModule[] = [];
+  descriptor.styles.forEach((style: StyleBlock, styleIndex) => {
+    if (!("module" in style.attrs)) return;
+    const name = style.attrs.module;
+    const ordinal = modules.length;
+    const binding = typeof name === "string" && name !== ""
+      ? name
+      : ordinal === 0 ? "styles" : `styles_${ordinal}`;
+    const { css, classMap, rules = new Map<string, string>() } = transformModuleClasses(
+      style.content, fnv1a32(`${descriptor.filename}:${styleIndex}`), style.lang, includeRules,
+    );
+
+    // Keep authored keys, including dashed ones. Add conventional dot-access
+    // aliases only after all exact keys have been registered.
+    for (const [key, hash] of Object.entries(classMap)) {
+      const alias = key.replace(/-+([a-z0-9])/gi, (_, next: string) => next.toUpperCase());
+      if (alias === key || !/^[A-Za-z_$][\w$]*$/.test(alias)
+          || Object.prototype.hasOwnProperty.call(classMap, alias)) continue;
+      classMap[alias] = hash;
+      const rule = rules.get(key);
+      if (rule !== undefined) rules.set(alias, rule);
+    }
+    modules.push({ styleIndex, binding, css, classMap, rules });
+  });
+  return modules;
+}
+
+/** JS expression for a runtime class map; keep __proto__ as an own key. */
+export function cssModuleClassMapExpression(classMap: Readonly<Record<string, string>>): string {
+  if (!Object.prototype.hasOwnProperty.call(classMap, "__proto__")) return JSON.stringify(classMap);
+  return "{" + Object.entries(classMap).map(([key, value]) =>
+    `[${JSON.stringify(key)}]:${JSON.stringify(value)}`).join(",") + "}";
+}
+
 export function generate(descriptor: RsfcDescriptor): GeneratedOutput {
   const b = makeBuilder();
 
@@ -326,30 +374,20 @@ export function generate(descriptor: RsfcDescriptor): GeneratedOutput {
   // CSS module blocks can emit two VMs and two imports atomically.
   const virtualModules: VirtualModule[] = [];
 
-  let unnamedModuleCount = 0;
+  const cssModules = new Map(getCssModules(descriptor).map((module) => [module.styleIndex, module]));
   for (let i = 0; i < descriptor.styles.length; i++) {
     const style = descriptor.styles[i]!;
-    const isModule = "module" in style.attrs;
+    const cssModule = cssModules.get(i);
     // Scoped only applies when module is not set (they are mutually exclusive).
-    const isScoped = !isModule && scopeId !== null && "scoped" in style.attrs;
+    const isScoped = !cssModule && scopeId !== null && "scoped" in style.attrs;
 
     let cssContent = style.content;
     if (isScoped) cssContent = scopeCss(cssContent, `[${scopeId}]`, style.lang);
 
     const styleId = styleVirtualId(descriptor.filename, i, style.lang);
 
-    if (isModule) {
-      // Per-block hash so two module blocks in the same file don't collide.
-      const blockHash = fnv1a32(`${descriptor.filename}:${i}`);
-      const { css: transformedCss, classMap } = transformModuleClasses(cssContent, blockHash, style.lang);
-
-      // Named blocks use the attribute value; unnamed blocks get unique names
-      // so multiple <style module> blocks in the same file don't shadow each other.
-      const varName =
-        typeof style.attrs.module === "string" && style.attrs.module !== ""
-          ? style.attrs.module
-          : unnamedModuleCount === 0 ? "styles" : `styles_${unnamedModuleCount}`;
-      unnamedModuleCount++;
+    if (cssModule) {
+      const { css: transformedCss, classMap, binding: varName } = cssModule;
 
       const cssModuleId = `\0rsfc:cssmodule:${descriptor.filename}:${i}`;
 
@@ -358,7 +396,7 @@ export function generate(descriptor: RsfcDescriptor): GeneratedOutput {
       // ClassMap VM: JS default export of the classMap for the consumer.
       virtualModules.push({
         id: cssModuleId,
-        code: `export default ${JSON.stringify(classMap)};`,
+        code: `export default ${cssModuleClassMapExpression(classMap)};`,
         classMap,
         moduleVar: varName,
       });

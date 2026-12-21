@@ -72,13 +72,21 @@ export function scopeCss(css: string, attr: string, lang?: string): string {
   return root.toString();
 }
 
+interface ModuleClassTransform {
+  css: string;
+  classMap: Record<string, string>;
+  /** Original rule text keyed by authored selector, not by its hashed name. */
+  rules?: Map<string, string>;
+}
+
 export function transformModuleClasses(
-  css: string, blockHash: string, lang?: string,
-): { css: string; classMap: Record<string, string> } {
+  css: string, blockHash: string, lang?: string, includeRules = false,
+): ModuleClassTransform {
   if (lang && RAW_PREPROCESSORS.has(lang)) return transformLegacyModuleClasses(css, blockHash, lang);
   const root = parseStylesheet(css);
   const classMap: Record<string, string> = Object.create(null);
   if (!root) return { css, classMap };
+  const rules = includeRules ? new Map<string, string>() : undefined;
 
   root.walk((node) => {
     if (node.type === "atrule" && SELECTOR_AT_RULES.has(node.name.toLowerCase())) {
@@ -89,11 +97,22 @@ export function transformModuleClasses(
     if (node.type !== "rule" || insideKeyframes(node)) return;
     const ast = parseSelector(node.selector);
     if (!ast) return;
+    let originalRule: string | undefined;
     ast.walkClasses((className) => {
       const name = className.value;
+      if (rules && !rules.has(name)) {
+        // PostCSS offsets point into the original block even after earlier
+        // (possibly nested) selectors have been rewritten.
+        const start = node.source?.start?.offset;
+        const end = node.source?.end?.offset;
+        if (start !== undefined && end !== undefined) {
+          originalRule ??= css.slice(start, end);
+          rules.set(name, originalRule);
+        }
+      }
       className.value = classMap[name] ??= name + "_" + blockHash;
     });
     node.selector = ast.toString();
   });
-  return { css: root.toString(), classMap };
+  return { css: root.toString(), classMap, ...(rules && { rules }) };
 }
