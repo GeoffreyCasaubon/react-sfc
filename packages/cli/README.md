@@ -1,6 +1,6 @@
 # @g-casau/rsfc-cli
 
-CLI for React Single File Components — compile `.rsfc` files to standalone JavaScript or inspect their parsed structure.
+CLI for React Single File Components — scaffold components, compile `.rsfc` files to standalone JavaScript or inspect their parsed structure.
 
 ## Installation
 
@@ -32,6 +32,37 @@ rsfc parse src/App.rsfc
 rsfc parse src/App.rsfc | jq '.styles'
 rsfc parse src/App.rsfc -o descriptor.json
 ```
+
+### `rsfc new`
+
+Generate a component from the project root:
+
+```bash
+rsfc new Button                         # src/components/Button.rsfc
+rsfc new about --style scoped           # src/pages/about.rsfc
+rsfc new pages/About --script full --style none
+```
+
+Bare PascalCase names go to `src/components`; lowercase names go to `src/pages`.
+A path like `pages/About` is relative to the source directory. The CLI will not
+replace an existing file. Use `--style module|scoped|none` and
+`--script setup|full` to choose the template for one invocation.
+
+Set project defaults in an optional `.rsfcrc.json` at the project root:
+
+```json
+{
+  "sourceDir": "src",
+  "componentsDir": "components",
+  "pagesDir": "pages",
+  "style": "module",
+  "script": "setup"
+}
+```
+
+The folder settings are relative; `componentsDir` and `pagesDir` are relative to
+`sourceDir`. Flags override configuration. A full-script component owns its
+JSX in the `<script>` block and does not use a separate `<template>`.
 
 ## Options
 
