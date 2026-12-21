@@ -360,6 +360,15 @@ describe("scoped styles", () => {
 // ---------------------------------------------------------------------------
 
 describe("<script setup>", () => {
+  it("only names the generated default export for React Refresh when requested", () => {
+    const descriptor = parse("<script setup>const count = 1</script><template><p>{count}</p></template>", { filename: "/test.rsfc" });
+    const normal = generate(descriptor);
+    const refresh = generate(descriptor, { reactRefresh: true });
+    expect(normal.code).toContain("export default function __RsfcComponent__");
+    expect(refresh.code).toBe(normal.code.replace("function __RsfcComponent__", "function RSFC__Component"));
+    expect(refresh.map).toEqual(normal.map);
+  });
+
   it("makes top-level variables available in the template without export", () => {
     const source = src(
       "<script setup>",

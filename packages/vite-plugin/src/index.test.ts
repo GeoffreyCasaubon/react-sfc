@@ -416,7 +416,8 @@ function callHotUpdate(
   plugin: import("vite").Plugin,
   file: string,
   source: string,
-  existingVmIds: string | string[] = []
+  existingVmIds: string | string[] = [],
+  spies = { invalidate: vi.fn(), send: vi.fn() }
 ) {
   const fn = plugin.handleHotUpdate;
   if (fn === undefined || typeof fn !== "function")
@@ -434,7 +435,9 @@ function callHotUpdate(
     server: {
       moduleGraph: {
         getModuleById: (id: string) => virtualNodes.get(id) ?? null,
+        invalidateModule: spies.invalidate,
       },
+      ws: { send: spies.send },
       config: { logger: { warn: vi.fn() } },
     },
   } as unknown as HmrCtx;
@@ -491,6 +494,29 @@ describe("handleHotUpdate", () => {
   const secondStyle = "\0rsfc:style:/comp.rsfc:1.css";
   const classMap = "\0rsfc:cssmodule:/comp.rsfc:0";
   const template = '<template><div className="foo" /></template>';
+
+  it.each([
+    ["style scope", "<style>.foo{}</style>", "<style scoped>.foo{}</style>", [firstStyle]],
+    ["style imports", "<style>.foo{}</style><style>.bar{}</style>", "<style>.foo{}</style>", [firstStyle]],
+    ["class map", "<style module>.foo{}</style>", "<style module>.bar{}</style>", [firstStyle, classMap]],
+  ] as const)("reloads instead of accepting a React Refresh update across a changed %s", async (_name, before, after, vmIds) => {
+    const plugin = rsfcPlugin({ reactRefresh: true });
+    const configResolved = getHook(plugin.configResolved);
+    expect(configResolved).toBeDefined();
+    await configResolved?.call({} as import("vite").MinimalPluginContextWithoutEnvironment, {
+      command: "serve",
+      isProduction: false,
+      server: {},
+    } as import("vite").ResolvedConfig);
+
+    await callTransform(plugin, template + before, file);
+    const spies = { send: vi.fn(), invalidate: vi.fn() };
+    const result = await callHotUpdate(plugin, file, template + after, [...vmIds], spies);
+    expect(result).toEqual([]);
+    expect(spies.send).toHaveBeenCalledTimes(1);
+    expect(spies.send).toHaveBeenCalledWith({ type: "full-reload" });
+    expect(spies.invalidate.mock.calls.map(([mod]) => mod.id)).toEqual([file, ...vmIds]);
+  });
 
   it("refreshes only changed CSS when JS bindings and style imports stay the same", async () => {
     const plugin = rsfcPlugin();

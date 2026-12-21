@@ -53,6 +53,30 @@ import rsfc from '@g-casau/rsfc-vite-plugin'
 export default defineConfig({ plugins: [rsfc(), react()] })
 ```
 
+#### React Fast Refresh
+
+With Vite 8 and `@vitejs/plugin-react` 6, opt in on both sides:
+
+```ts
+// vite.config.ts (imports as above)
+export default defineConfig({
+  plugins: [
+    rsfc({ reactRefresh: true }),
+    react({ include: /\.(?:[jt]sx?|rsfc)$/ }),
+  ],
+})
+```
+
+Regular CSS declaration edits still update without re-rendering the component
+when the generated JavaScript and style imports stay the same. The React
+plugin handles template and script updates, including browser-side
+`<clientScript>` code. React decides whether state can be preserved: changing
+hook signatures can remount a component, and incompatible export changes can
+fall back to a full page reload. Changing scoped markup, style imports, or
+CSS Modules class keys also reloads the page so styles and markup stay in sync.
+Refresh instrumentation is disabled for production builds, server rendering,
+and when Vite HMR is off.
+
 ### Testing `.rsfc` with Vitest
 
 In a Vite 8 React project, add Vitest 4.1.4 or later in the 4.x line:

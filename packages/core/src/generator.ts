@@ -347,7 +347,12 @@ export function cssModuleClassMapExpression(classMap: Readonly<Record<string, st
     `[${JSON.stringify(key)}]:${JSON.stringify(value)}`).join(",") + "}";
 }
 
-export function generate(descriptor: RsfcDescriptor): GeneratedOutput {
+export interface GenerateOptions {
+  /** Give the synthesized component a name recognized by React Fast Refresh. */
+  reactRefresh?: boolean;
+}
+
+export function generate(descriptor: RsfcDescriptor, options: GenerateOptions = {}): GeneratedOutput {
   const b = makeBuilder();
 
   // Detect scoped style blocks and compute a stable scope id from the filename.
@@ -461,7 +466,8 @@ export function generate(descriptor: RsfcDescriptor): GeneratedOutput {
     const componentBody = definePropsResult?.filteredLines ?? setupBody;
     const propsArg = definePropsResult?.propsArg ?? "";
 
-    pushBoilerplate(b, `export default function __RsfcComponent__(${propsArg}) {`);
+    const componentName = options.reactRefresh ? "RSFC__Component" : "__RsfcComponent__";
+    pushBoilerplate(b, `export default function ${componentName}(${propsArg}) {`);
 
     // Setup body (non-import declarations, hooks, etc.)
     for (const { text, srcLine } of componentBody) {

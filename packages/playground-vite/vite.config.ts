@@ -4,7 +4,7 @@ import rsfc from "@g-casau/rsfc-vite-plugin";
 
 export default defineConfig({
   plugins: [
-    rsfc(),
-    react(),
+    rsfc({ reactRefresh: true }),
+    react({ include: /\.(?:[jt]sx?|rsfc)$/ }),
   ],
 });
