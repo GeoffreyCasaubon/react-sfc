@@ -62,48 +62,138 @@ function parseAttrs(
   return { lang, attrs };
 }
 
-/**
- * Find the first occurrence of `</tagName>` starting at `from`, skipping over
- * single-quoted, double-quoted, and backtick strings so that closing tags
- * embedded inside string literals are not mistaken for the real block boundary.
- *
- * Returns the index of `<`, or -1 if not found.
- */
-function findClosingTag(source: string, tagName: string, from: number): number {
-  const closing = `</${tagName}>`;
-  let i = from;
+function skipQuoted(source: string, start: number): number {
+  const quote = source[start]!;
+  let i = start + 1;
+  while (i < source.length) {
+    const ch = source[i++]!;
+    if (ch === "\\") i++;
+    else if (ch === quote) break;
+  }
+  return i;
+}
 
+function skipJsComment(source: string, start: number): number {
+  if (source.startsWith("//", start)) {
+    let i = start + 2;
+    while (i < source.length && source[i] !== "\n" && source[i] !== "\r") i++;
+    return i;
+  }
+  if (source.startsWith("/*", start)) {
+    const end = source.indexOf("*/", start + 2);
+    return end === -1 ? source.length : end + 2;
+  }
+  return start;
+}
+
+function skipJsRegex(source: string, start: number): number {
+  let inClass = false;
+  for (let i = start + 1; i < source.length; i++) {
+    const ch = source[i]!;
+    if (ch === "\n" || ch === "\r") return start;
+    if (ch === "\\") i++;
+    else if (ch === "[") inClass = true;
+    else if (ch === "]") inClass = false;
+    else if (ch === "/" && !inClass) {
+      i++;
+      while (i < source.length && /[a-z]/i.test(source[i]!)) i++;
+      return i;
+    }
+  }
+  return start;
+}
+
+function canStartExpression(source: string, from: number, start: number): boolean {
+  let prev = start - 1;
+  while (prev >= from && /\s/.test(source[prev]!)) prev--;
+  if (prev < from || /[=(,:!?&|>{;\[]/.test(source[prev]!)) return true;
+  const word = source.slice(Math.max(from, prev - 5), prev + 1);
+  return word === "return" && (prev - 6 < from || !/[\w$]/.test(source[prev - 6]!));
+}
+
+// JSX text is not JavaScript: quotes are ordinary characters except inside a
+// tag attribute or a brace expression. Skip a complete element as one token.
+function skipJsxElement(source: string, start: number): number {
+  const opening = /^<([A-Za-z_$][\w$.:-]*)?(?=[\s/>])/.exec(source.slice(start));
+  if (!opening) return start;
+  const name = opening[1] ?? "";
+  let i = start + opening[0].length;
+  while (i < source.length && source[i] !== ">") {
+    const ch = source[i]!;
+    if (ch === "<") return start;
+    if (ch === '"' || ch === "'") i = skipQuoted(source, i);
+    else if (ch === "{") {
+      const end = skipJsExpression(source, i);
+      if (end === i) return start;
+      i = end;
+    } else i++;
+  }
+  if (i >= source.length) return start;
+  if (source[i - 1] === "/") return i + 1;
+  i++;
+  while (i < source.length) {
+    if (source.startsWith("</", i)) {
+      const close = /^<\/([A-Za-z_$][\w$.:-]*)?\s*>/.exec(source.slice(i));
+      return close && (close[1] ?? "") === name ? i + close[0].length : start;
+    }
+    if (source[i] === "<" || source[i] === "{") {
+      const end = source[i] === "<" ? skipJsxElement(source, i) : skipJsExpression(source, i);
+      if (end === i) return start;
+      i = end;
+    } else i++;
+  }
+  return start;
+}
+
+function skipJsExpression(source: string, start: number): number {
+  let depth = 1;
+  let i = start + 1;
   while (i < source.length) {
     const ch = source[i]!;
-
-    if (ch === '"' || ch === "'") {
-      const q = ch;
-      i++;
-      while (i < source.length) {
-        const c = source[i]!;
-        if (c === "\\") { i += 2; continue; }
-        if (c === q) { i++; break; }
-        i++;
-      }
-      continue;
-    }
-
-    if (ch === "`") {
-      i++;
-      while (i < source.length) {
-        const c = source[i]!;
-        if (c === "\\") { i += 2; continue; }
-        if (c === "`") { i++; break; }
-        i++;
-      }
-      continue;
-    }
-
-    if (source.startsWith(closing, i)) return i;
-    i++;
+    if (ch === "{") depth++;
+    if (ch === "}" && --depth === 0) return i + 1;
+    const end = skipContentToken(source, start + 1, i, true, false);
+    i = end > i ? end : i + 1;
   }
+  return start;
+}
 
-  return -1;
+function skipContentToken(
+  source: string, from: number, i: number, javascript: boolean, template: boolean,
+): number {
+  const ch = source[i]!;
+  if (ch === '"' || ch === "'" || ch === "\u0060") return skipQuoted(source, i);
+  if (ch === "/" && (javascript || template)) {
+    const end = skipJsComment(source, i);
+    if (end !== i) return end;
+    if (canStartExpression(source, from, i)) return skipJsRegex(source, i);
+  }
+  if (ch === "<" && (template || (javascript && canStartExpression(source, from, i)))) {
+    return skipJsxElement(source, i);
+  }
+  return i;
+}
+
+/** Return the closing tag offset, ignoring quoted strings, JS comments and JSX. */
+function findClosingTag(source: string, tagName: string, from: number): number {
+  const closing = "</" + tagName + ">";
+  const javascript = tagName === "script" || tagName === "clientScript";
+  const template = tagName === "template";
+  let i = from;
+  let lineCommentClose = -1;
+  while (i < source.length) {
+    if (source.startsWith(closing, i)) return i;
+    const end = skipContentToken(source, from, i, javascript, template);
+    if (javascript && source.startsWith("//", i)) {
+      const candidate = source.lastIndexOf(closing, end - closing.length);
+      if (candidate >= i) lineCommentClose = candidate;
+    }
+    i = end > i ? end : i + 1;
+  }
+  // A trailing line comment can share its line with the actual closing tag.
+  // Prefer a non-comment closing tag when one exists, but don't drop the block
+  // if the only viable boundary ends the last comment.
+  return lineCommentClose;
 }
 
 export function parse(

@@ -280,6 +280,53 @@ describe("template with nested content", () => {
     expect(result.template?.content).toContain("items.map");
   });
 
+  it("keeps apostrophes in JSX text, including JSX nested in an expression", () => {
+    const content = "<><p>It's ready</p>{ready && <strong>You're set</strong>}</>";
+    const result = parse("<template>" + content + "</template>", { filename: "a.rsfc" });
+
+    expect(result.template?.content).toBe(content);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("ignores closing-tag text inside a JSX attribute or expression", () => {
+    const content = "<p title=\"</template>\">{label || '</template>'}</p>";
+    const result = parse("<template>" + content + "</template>", { filename: "a.rsfc" });
+
+    expect(result.template?.content).toBe(content);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("keeps JSX text and ignores fake closing tags in script comments", () => {
+    const content = src(
+      "// This is Bob's comment: </script>",
+      "/* Don't end the script at </script> either. */",
+      "const view = <span>Don't close yet</span>;",
+      "const literal = '</script>';"
+    );
+    const result = parse("<script setup>" + content + "</script>", { filename: "a.rsfc" });
+
+    expect(result.scriptSetup?.content).toBe(content);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("accepts the only script boundary after a trailing line comment", () => {
+    const content = "export const n = 1; // Bob's note";
+    const result = parse("<script>" + content + "</script>\n<template><p>{n}</p></template>",
+      { filename: "a.rsfc" });
+
+    expect(result.script?.content).toBe(content);
+    expect(result.template?.content).toBe("<p>{n}</p>");
+    expect(result.errors).toEqual([]);
+  });
+
+  it("does not mistake slashes inside a regex character class for a comment", () => {
+    const content = "const r = /[//']/; export { r };";
+    const result = parse("<script>" + content + "</script>", { filename: "a.rsfc" });
+
+    expect(result.script?.content).toBe(content);
+    expect(result.errors).toEqual([]);
+  });
+
   it("does not treat nested <style> inside template as a top-level style block", () => {
     const source = src(
       "<template>",

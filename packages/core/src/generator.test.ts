@@ -557,6 +557,50 @@ describe("CSS modules — <style module>", () => {
     expect(styleVm!.code).toMatch(/\.btn_[0-9a-f]{8}/);
   });
 
+  it("renames selectors but preserves CSS Module assets and declaration values", () => {
+    const { virtualModules } = parseAndGenerate(src(
+      "<style module>",
+      "/* .notAClass */",
+      "@media (min-width: 10px) {",
+      "  .card:is(.compact, .wide)[data-label='.tag'], .other {",
+      "    background: url('./logo.svg');",
+      "    mask-image: url(./icon.svg);",
+      "    --asset: file.svg;",
+      "    content: '.card';",
+      "  }",
+      "}",
+      "</style>"
+    ));
+    const [style, module] = virtualModules;
+    const names = module?.classMap;
+
+    expect(Object.keys(names ?? {})).toEqual(["card", "compact", "wide", "other"]);
+    expect(style?.code).toContain(
+      "." + names?.card + ":is(." + names?.compact + ", ." + names?.wide +
+      ")[data-label='.tag'], ." + names?.other
+    );
+    expect(style?.code).toContain("url('./logo.svg')");
+    expect(style?.code).toContain("url(./icon.svg)");
+    expect(style?.code).toContain("--asset: file.svg;");
+    expect(style?.code).toContain("content: '.card';");
+    expect(style?.code).toContain("/* .notAClass */");
+  });
+
+  it("renames selectors in CSS scope and SCSS at-root rule preludes", () => {
+    const { virtualModules } = parseAndGenerate(src(
+      "<style module>",
+      "@scope (.wrapper) { .inner { color: red; } }",
+      "</style>",
+      '<style module lang="scss">',
+      "@at-root .wrapper { color: red; }",
+      "</style>"
+    ));
+
+    expect(virtualModules[0]?.code).toContain("@scope (." + virtualModules[1]?.classMap?.wrapper + ")");
+    expect(virtualModules[0]?.code).toContain("." + virtualModules[1]?.classMap?.inner + " {");
+    expect(virtualModules[2]?.code).toContain("@at-root ." + virtualModules[3]?.classMap?.wrapper);
+  });
+
   it("uses the module attribute value as the variable name", () => {
     const { code } = parseAndGenerate('<style module="theme">.foo{}</style>', "/a.rsfc");
     expect(code).toContain('import theme from "\0rsfc:cssmodule:/a.rsfc:0"');
@@ -781,6 +825,31 @@ describe("defineProps macro", () => {
       )
     );
     expect(code).toContain("props: { id: string }");
+  });
+
+  it("supports callback prop types without treating arrow tokens as generic ends", () => {
+    const { code } = parseAndGenerate(src(
+      '<script setup lang="ts">',
+      "const props = defineProps<{ onClick: () => void }>()",
+      "</script>",
+      "<template><button onClick={props.onClick}>Go</button></template>"
+    ));
+
+    expect(code).toContain("__RsfcComponent__(props: { onClick: () => void })");
+    expect(code).not.toContain("defineProps");
+  });
+
+  it("preserves a callback return type on the next line", () => {
+    const { code } = parseAndGenerate(src(
+      '<script setup lang="ts">',
+      "const props = defineProps<{",
+      "  onClick: () =>",
+      "    Promise<void>",
+      "}>()",
+      "</script>"
+    ));
+
+    expect(code).toContain("__RsfcComponent__(props: { onClick: () => Promise<void> })");
   });
 
   it("generates a plain () signature when defineProps is absent", () => {
