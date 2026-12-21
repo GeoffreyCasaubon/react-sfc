@@ -179,6 +179,9 @@ importers:
       '@g-casau/rsfc-core':
         specifier: workspace:*
         version: link:../core
+      '@g-casau/rsfc-typescript-plugin':
+        specifier: workspace:*
+        version: link:../typescript-plugin
       '@volar/language-core':
         specifier: 2.4.28
         version: 2.4.28

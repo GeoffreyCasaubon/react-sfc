@@ -108,12 +108,13 @@
     "build": "tsup && node scripts/copy-runtime.cjs",
     "dev": "tsup --watch",
     "test": "vitest run",
-    "package": "vsce package --no-dependencies",
-    "publish:marketplace": "vsce publish --no-dependencies",
+    "package": "node scripts/package-vsix.cjs",
+    "publish:marketplace": "node scripts/package-vsix.cjs --publish",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@g-casau/rsfc-core": "workspace:*",
+    "@g-casau/rsfc-typescript-plugin": "workspace:*",
     "@volar/language-core": "2.4.28",
     "@volar/language-server": "2.4.28",
     "@volar/language-service": "2.4.28",

@@ -1,5 +1,7 @@
 import type tsServer from "typescript/lib/tsserverlibrary";
 import { makeVirtualContent } from "./virtual.js";
+import { mapRsfcDefinitions } from "./definitions.js";
+import { installRsfcModuleResolution, VIRTUAL_EXT } from "./resolution.js";
 
 // ---------------------------------------------------------------------------
 // @g-casau/rsfc-typescript-plugin
@@ -19,8 +21,6 @@ import { makeVirtualContent } from "./virtual.js";
 //     "plugins": [{ "name": "@g-casau/rsfc-typescript-plugin" }]
 //   }
 // ---------------------------------------------------------------------------
-
-const VIRTUAL_EXT = ".__rsfc__.tsx";
 
 function init(modules: { typescript: typeof tsServer }) {
   const ts = modules.typescript;
@@ -60,7 +60,16 @@ function init(modules: { typescript: typeof tsServer }) {
     host.getScriptSnapshot = (fileName) => {
       if (fileName.endsWith(VIRTUAL_EXT)) {
         const content = getVirtualContent(fileName);
-        return content !== undefined ? ts.ScriptSnapshot.fromString(content) : undefined;
+        if (content === undefined) return undefined;
+        // tsserver's document registry expects a ScriptInfo for each snapshot,
+        // even when the language service supplies the contents virtually.
+        const virtualPath = ts.server.toNormalizedPath(fileName);
+        const virtualInfo = info.project.projectService.getOrCreateScriptInfoForNormalizedPath(
+          virtualPath, false, undefined, ts.ScriptKind.TSX, false,
+          { fileExists: (candidate) => candidate === virtualPath },
+        );
+        virtualInfo?.attachToProject(info.project);
+        return ts.ScriptSnapshot.fromString(content);
       }
       return origGetScriptSnapshot(fileName);
     };
@@ -105,39 +114,36 @@ function init(modules: { typescript: typeof tsServer }) {
       return origGetScriptVersion(fileName);
     };
 
-    // Redirect module resolution: './Foo.rsfc' → './Foo.rsfc.__rsfc__.tsx'
-    if (host.resolveModuleNames) {
-      const origResolve = host.resolveModuleNames.bind(host);
-      host.resolveModuleNames = (
-        moduleNames,
-        containingFile,
-        reusedNames,
-        redirectedRef,
-        options,
-        containingSourceFile,
-      ) => {
-        const resolved = origResolve(
-          moduleNames,
-          containingFile,
-          reusedNames,
-          redirectedRef,
-          options,
-          containingSourceFile,
-        );
-        return moduleNames.map((name, i) => {
-          const r = resolved[i];
-          if (r?.resolvedFileName.endsWith(".rsfc")) {
-            return { ...r, resolvedFileName: r.resolvedFileName + VIRTUAL_EXT };
-          }
-          return r;
-        });
-      };
-    }
+    installRsfcModuleResolution(host, ts, fileExists);
 
     log("host patched");
 
-    // Return the language service unmodified — type info comes from virtual files.
-    return info.languageService;
+    const service = info.languageService;
+    function readDefinitionSource(fileName: string): string | undefined {
+      const source = readFile(fileName);
+      if (source === undefined) return undefined;
+
+      // tsserver converts definition spans to line/column through ScriptInfo.
+      // Register the original file for navigation, but do not attach it to the
+      // TypeScript project (the synthetic TSX file is the compilation input).
+      info.project.projectService.getOrCreateScriptInfoForNormalizedPath(
+        ts.server.toNormalizedPath(fileName), false, undefined,
+        ts.ScriptKind.Deferred, false,
+      );
+      return source;
+    }
+
+    return {
+      ...service,
+      getDefinitionAtPosition(...args) {
+        return mapRsfcDefinitions(service.getDefinitionAtPosition(...args), readDefinitionSource);
+      },
+      getDefinitionAndBoundSpan(...args) {
+        const result = service.getDefinitionAndBoundSpan(...args);
+        const definitions = mapRsfcDefinitions(result?.definitions, readDefinitionSource);
+        return result && definitions ? { ...result, definitions } : result;
+      },
+    };
   }
 
   return { create };
