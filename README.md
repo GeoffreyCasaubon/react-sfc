@@ -122,28 +122,105 @@ CSS Modules and scoped markup against the workspace build. In this repo, run
 RSFC does not provide a Jest transformer or a custom snapshot serializer.
 Exact `.rsfc` source lines in Vitest stack traces are not guaranteed.
 
-### Next.js
+### Next.js 16
+
+Import an `.rsfc` in the App Router like any React component. Next bundles
+its scoped styles, CSS Modules and plain CSS as native stylesheets, including
+for components that render only on the server. Fast Refresh still works for
+client components. No Vite, generated source files or extra build command
+are required.
 
 ```bash
 npm install -D @g-casau/rsfc-webpack-loader
 ```
 
+**Turbopack** (default `next dev` and `next build`):
+
+This config uses resource query rules, available from Next.js 16.2. The
+examples are tested on Next.js 16.5.3.
+
 ```ts
 // next.config.ts
-const nextConfig = {
-  webpack(config) {
-    config.module.rules.push({
-      test: /\.rsfc$/,
-      use: [
-        { loader: 'babel-loader', options: { presets: [['@babel/preset-react', { runtime: 'automatic' }], '@babel/preset-typescript'] } },
-        { loader: '@g-casau/rsfc-webpack-loader' },
+import type { NextConfig } from 'next'
+
+const loader = '@g-casau/rsfc-webpack-loader'
+const style = /[?&]rsfc-style=[^&]+/
+
+export default {
+  turbopack: {
+    rules: {
+      '*.rsfc': [
+        {
+          condition: { query: style },
+          as: '*.css',
+          loaders: [{ loader, options: { styles: 'turbopack' } }],
+        },
+        {
+          condition: { not: { query: style } },
+          as: '*.tsx',
+          loaders: [{
+            loader,
+            options: { styles: 'turbopack', reactRefresh: process.env.NODE_ENV === 'development' },
+          }],
+        },
       ],
-    })
+    },
+  },
+} satisfies NextConfig
+```
+
+**Webpack** (`next dev --webpack` and `next build --webpack`):
+
+```bash
+npm install -D @babel/core @babel/preset-typescript babel-loader
+```
+
+```ts
+// next.config.ts
+import type { NextConfig } from 'next'
+import { RsfcWebpackCssPlugin } from '@g-casau/rsfc-webpack-loader/webpack-css'
+
+const loader = '@g-casau/rsfc-webpack-loader'
+
+export default {
+  // Preserve any other page extensions your app already uses.
+  pageExtensions: ['tsx', 'ts', 'jsx', 'js', 'rsfc'],
+  webpack(config, { dev, defaultLoaders }) {
+    config.plugins.push(new RsfcWebpackCssPlugin())
+    config.module.rules.push(
+      {
+        test: /\.rsfc\.__rsfc-\d+\.css$/,
+        enforce: 'pre',
+        use: [{ loader, options: { styles: 'webpack' } }],
+      },
+      {
+        test: /\.rsfc$/,
+        use: [
+          defaultLoaders.babel,
+          {
+            loader: 'babel-loader',
+            options: {
+              babelrc: false,
+              configFile: false,
+              presets: [['@babel/preset-typescript', { allExtensions: true, isTSX: true }]],
+            },
+          },
+          { loader, options: { styles: 'webpack', reactRefresh: dev } },
+        ],
+      },
+    )
     return config
   },
-}
-export default nextConfig
+} satisfies NextConfig
 ```
+
+For a server-only component, import it directly in
+[`app/page.tsx`](./packages/playground-next/src/app/page.tsx) without
+`'use client'`. For an interactive component, import it from a
+[`'use client'` TSX file](./packages/playground-next/src/app/client-page.tsx).
+As in plain React, changes that alter hook signatures can reset component
+state. Relative CSS `@import` and `url()` paths resolve next to the `.rsfc` file.
+
 
 ### TypeScript
 

@@ -36,3 +36,24 @@ jobs:
 
       - name: Type-check
         run: pnpm typecheck
+
+  next-smoke:
+    name: Next.js (${{ matrix.bundler }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        bundler: [turbopack, webpack]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:core && pnpm build:webpack-loader
+      - run: pnpm --filter playground-next exec playwright install --with-deps chromium
+      - run: pnpm --filter playground-next test:e2e dev ${{ matrix.bundler }}
+      - run: pnpm --filter playground-next exec next build --${{ matrix.bundler }}
+      - run: pnpm --filter playground-next test:e2e prod ${{ matrix.bundler }}

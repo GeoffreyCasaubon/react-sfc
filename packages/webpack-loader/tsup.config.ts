@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts"],
+  entry: ["src/index.ts", "src/webpack-css.ts"],
   format: ["esm", "cjs"],
   target: "node18",
   dts: true,
@@ -10,5 +10,5 @@ export default defineConfig({
   splitting: false,
   treeshake: true,
   outDir: "dist",
-  external: ["webpack", "@g-casau/rsfc-core"],
+  external: ["webpack", "@g-casau/rsfc-core", "webpack-virtual-modules"],
 });

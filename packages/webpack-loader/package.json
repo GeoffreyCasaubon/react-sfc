@@ -17,6 +17,16 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./webpack-css": {
+      "import": {
+        "types": "./dist/webpack-css.d.ts",
+        "default": "./dist/webpack-css.js"
+      },
+      "require": {
+        "types": "./dist/webpack-css.d.cts",
+        "default": "./dist/webpack-css.cjs"
+      }
     }
   },
   "main": "./dist/index.cjs",
@@ -33,7 +43,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@g-casau/rsfc-core": "workspace:*"
+    "@g-casau/rsfc-core": "workspace:*",
+    "webpack-virtual-modules": "0.6.2"
   },
   "peerDependencies": {
     "webpack": ">=5.0.0",
