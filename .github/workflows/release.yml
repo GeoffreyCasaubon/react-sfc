@@ -1,45 +1,90 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
-
-concurrency: ${{ github.workflow }}-${{ github.ref }}
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/pack-npm.sh'
+      - 'scripts/stage-npm.sh'
+      - 'scripts/test-stage-npm.sh'
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Stage reviewed packages on npm (requires maintainer approval on npm to go public)
+        type: boolean
+        default: false
+      reviewed_commit:
+        description: Exact main commit SHA reviewed for staging (required only when stage is enabled)
+        type: string
+        required: false
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+concurrency:
+  group: rsfc-npm-release-${{ github.event.pull_request.number || 'manual' }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    name: Release
+  pack:
+    name: Check and pack
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          # Full history for changeset version detection
           fetch-depth: 0
-
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: pnpm
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build packages
-        run: pnpm build
-
-      - name: Create release PR or publish to npm
-        uses: changesets/action@v1
-        with:
-          publish: pnpm release
-          title: "chore: version packages"
-          commit: "chore: version packages"
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+      - name: Simulate versioning in check-only mode
+        if: ${{ !inputs.stage }}
+        run: pnpm version-packages
+      - name: Require a reviewed version commit before staging
+        if: inputs.stage
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          REVIEWED_COMMIT: ${{ inputs.reviewed_commit }}
+        run: |
+          if [[ "$REVIEWED_COMMIT" != "$GITHUB_SHA" ]]; then
+            echo "::error::Enter the exact reviewed main commit SHA."
+            exit 1
+          fi
+          if [[ -n "$(find .changeset -maxdepth 1 -type f -name '*.md' ! -name README.md -print -quit)" ]]; then
+            echo "::error::Pending changesets. Review and merge the version PR first."
+            exit 1
+          fi
+      - run: bash scripts/test-stage-npm.sh
+      - run: pnpm build && pnpm test && pnpm typecheck
+      - run: bash scripts/pack-npm.sh "$RUNNER_TEMP/rsfc-npm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rsfc-npm-packages
+          path: ${{ runner.temp }}/rsfc-npm/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  stage:
+    name: Stage on npm
+    if: github.event_name == 'workflow_dispatch' && inputs.stage && github.ref == 'refs/heads/main'
+    needs: pack
+    runs-on: ubuntu-latest
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global --ignore-scripts npm@11.21.3
+      - uses: actions/download-artifact@v4
+        with:
+          name: rsfc-npm-packages
+          path: ${{ runner.temp }}/rsfc-npm
+      - run: bash scripts/stage-npm.sh "$RUNNER_TEMP/rsfc-npm"

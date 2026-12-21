@@ -11,5 +11,10 @@
   "dependencies": { "@g-casau/rsfc-core": "workspace:*", "@jridgewell/trace-mapping": "^0.3.31" },
   "peerDependencies": { "oxlint": ">=1.98.0 <2" },
   "devDependencies": { "oxlint": "1.98.0" },
-  "publishConfig": { "access": "public" }
+  "publishConfig": { "access": "public" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeoffreyCasaubon/react-sfc.git",
+    "directory": "packages/oxlint"
+  }
 }

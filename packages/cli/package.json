@@ -51,5 +51,10 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeoffreyCasaubon/react-sfc.git",
+    "directory": "packages/cli"
   }
 }
