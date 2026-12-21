@@ -39,4 +39,15 @@ test ! -e "$STAGED"
 bash scripts/stage-npm.sh "$tmp/tarballs"
 test "$(wc -l < "$STAGED")" -eq 6
 ! grep -q '^g-casau-rsfc-core-' "$STAGED"
+rm "$STAGED"
+PLUGINS_STAGED_LOCALLY=true MISSING_PACKAGE=@g-casau/rsfc-oxlint \
+  bash scripts/stage-npm.sh "$tmp/tarballs"
+test "$(wc -l < "$STAGED")" -eq 4
+! grep -Eq '^g-casau-rsfc-(core|prettier-plugin|oxlint)-' "$STAGED"
+rm "$STAGED"
+if PLUGINS_STAGED_LOCALLY=true MISSING_PACKAGE=@g-casau/rsfc-cli \
+    bash scripts/stage-npm.sh "$tmp/tarballs"; then
+  echo 'Expected a missing non-plugin to block the whole batch.' >&2; exit 1
+fi
+test ! -e "$STAGED"
 echo 'Staging guards and preflight passed (mock npm; no registry writes).'

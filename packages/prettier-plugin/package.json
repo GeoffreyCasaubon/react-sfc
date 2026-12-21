@@ -1,6 +1,6 @@
 {
   "name": "@g-casau/rsfc-prettier-plugin",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Prettier plugin for RSFC (React Single File Components)",
   "type": "module",
   "license": "MIT",
