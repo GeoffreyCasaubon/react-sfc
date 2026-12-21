@@ -59,6 +59,13 @@ importers:
         version: 22.19.17
 
   packages/core:
+    dependencies:
+      postcss:
+        specifier: ^8.5.10
+        version: 8.5.10
+      postcss-selector-parser:
+        specifier: ^7.2.1
+        version: 7.2.1
     devDependencies:
       '@types/node':
         specifier: '>=18.0.0'
@@ -3199,6 +3206,10 @@ packages:
         optional: true
       yaml:
         optional: true
+
+  postcss-selector-parser@7.2.1:
+    resolution: {integrity: sha512-GwxlMgTTXwIom+ebC7an3k6RaJDwklRQQnfiXsLPGicu8FYV/k/+1/9YY2OU2+r938H2t4X0TDxoif+HP2rjzQ==}
+    engines: {node: '>=4'}
 
   postcss@8.4.31:
     resolution: {integrity: sha512-PS08Iboia9mts/2ygV3eLpY5ghnUcfLV/EXTOW1E2qYxJKGGBUtNjN76FYHnMs36RmARn41bC0AZmn+rR0OVpQ==}
@@ -6955,6 +6966,10 @@ snapshots:
       jiti: 2.6.1
       postcss: 8.5.10
 
+  postcss-selector-parser@7.2.1:
+    dependencies:
+      util-deprecate: 1.0.2
+
   postcss@8.4.31:
     dependencies:
       nanoid: 3.3.11
@@ -7592,8 +7607,7 @@ snapshots:
 
   url-join@4.0.1: {}
 
-  util-deprecate@1.0.2:
-    optional: true
+  util-deprecate@1.0.2: {}
 
   validate-npm-package-license@3.0.4:
     dependencies:

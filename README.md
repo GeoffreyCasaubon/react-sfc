@@ -31,7 +31,7 @@ const double = count * 2
 |---|---|
 | [`@g-casau/rsfc-vite-plugin`](./packages/vite-plugin) | Vite plugin |
 | [`@g-casau/rsfc-webpack-loader`](./packages/webpack-loader) | Webpack / Next.js loader |
-| [`@g-casau/rsfc-core`](./packages/core) | Parser + generator — zero runtime deps |
+| [`@g-casau/rsfc-core`](./packages/core) | Parser + generator |
 | [`@g-casau/rsfc-cli`](./packages/cli) | CLI (`rsfc compile`, `rsfc parse`) |
 
 ## Quick Start

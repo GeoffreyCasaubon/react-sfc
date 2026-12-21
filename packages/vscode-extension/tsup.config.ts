@@ -20,7 +20,7 @@ export default defineConfig([
     format: ["cjs"],
     platform: "node",
     target: "node18",
-    noExternal: [/^vscode-/, /^@g-casau\//, /^@volar\//, /^vscode-uri$/, 'volar-service-typescript'],
+    noExternal: [/^vscode-/, /^@g-casau\//, /^@volar\//, /^vscode-uri$/, 'volar-service-typescript', 'postcss', 'postcss-selector-parser'],
     sourcemap: true,
     outDir: "dist",
   },
