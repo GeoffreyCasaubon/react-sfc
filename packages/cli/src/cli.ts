@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { compileFile, parseFile } from "./compile.js";
+import { createComponent, parseNewArgs } from "./new.js";
 
 const VERSION = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf-8"),
@@ -11,9 +12,12 @@ Usage: rsfc <command> [options]
 Commands:
   compile <file.rsfc>    Compile to standalone JavaScript (styles inlined)
   parse   <file.rsfc>    Parse and output the descriptor as JSON
+  new     <name>         Create a component from a starter template
 
 Options:
   -o, --out <file>       Write output to a file instead of stdout
+  --style <type>          New component CSS: module, scoped, or none
+  --script <type>         New component script: setup or full
   --version              Print version number
   --help                 Print this help message
 
@@ -21,6 +25,8 @@ Examples:
   rsfc compile src/App.rsfc
   rsfc compile src/App.rsfc -o dist/App.js
   rsfc parse src/App.rsfc | jq '.docs'
+  rsfc new Button
+  rsfc new pages/About --style scoped
 `.trim();
 
 // ---------------------------------------------------------------------------
@@ -28,6 +34,21 @@ Examples:
 // ---------------------------------------------------------------------------
 
 const args = process.argv.slice(2);
+
+if (args[0] === "new") {
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(HELP);
+    process.exit(0);
+  }
+  try {
+    const { name, options } = parseNewArgs(args.slice(1));
+    console.log(`Created ${createComponent(process.cwd(), name, options)}`);
+    process.exit(0);
+  } catch (error) {
+    console.error(`rsfc new: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}
 
 function flag(...names: string[]): string | true | undefined {
   for (const name of names) {
